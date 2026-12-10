@@ -249,6 +249,16 @@ main {
 .plan-strip { grid-area: plan; display: grid; gap: 0.55rem; padding-top: clamp(0.7rem, 1.6vh, 1rem); border-top: 1px solid var(--line); min-width: 0; }
 .plan-head { display: flex; align-items: baseline; gap: 0.75rem; min-width: 0; }
 .plan-head .obj { font-size: var(--fs-sm); color: var(--text-2); flex: 1 1 auto; }
+.plan-edit { font-size: var(--fs-xs); flex: none; }
+.planed { width: min(640px, 94vw); }
+.planed input, .planed select { font: inherit; color: var(--text); background: var(--bg, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.55rem; min-width: 0; }
+.planed #pe-obj, .planed #pe-key { width: 100%; box-sizing: border-box; }
+.pe-lbl { display: block; font-size: var(--fs-xs); color: var(--text-3); margin: 0.7rem 0 0.3rem; }
+.pe-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; max-height: 42vh; overflow: auto; }
+.pe-steps li { display: grid; grid-template-columns: 1fr 7.5rem 8rem auto; gap: 0.35rem; align-items: center; }
+.pe-steps .mv { display: flex; gap: 0.1rem; }
+.pe-steps .mv .btn { padding: 0.2rem 0.4rem; }
+.pe-actions { display: flex; justify-content: flex-end; margin-top: 0.8rem; }
 .plan-head .count { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; flex: none; }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.45rem; min-width: 0; }
 .step {
@@ -473,12 +483,25 @@ dialog.earlier::backdrop { background: rgba(0, 0, 0, 0.28); }
       <ul class="plist" id="people"></ul>
     </section>
     <section class="plan-strip" id="plan-panel" aria-labelledby="plan-title">
-      <div class="plan-head"><h3 class="label" id="plan-title">Plan</h3><span class="obj ell" id="objective"></span><span class="count num" id="plan-count"></span></div>
+      <div class="plan-head"><h3 class="label" id="plan-title">Plan</h3><span class="obj ell" id="objective"></span><span class="count num" id="plan-count"></span><button class="btn link plan-edit" type="button" id="plan-edit">Edit plan</button></div>
       <ol class="steps" id="steps"></ol>
     </section>
   </main>
 </div>
 
+<dialog class="earlier planed" id="planed" aria-labelledby="planed-title">
+  <form id="planed-form" method="dialog">
+    <div class="dlg-head"><h2 id="planed-title">Edit plan</h2><button class="btn" type="button" id="planed-cancel">Cancel</button></div>
+    <label class="pe-lbl" for="pe-obj">Objective</label>
+    <input id="pe-obj" type="text" maxlength="200" placeholder="What the team is building, in one line">
+    <div class="pe-lbl">Steps</div>
+    <ol class="pe-steps" id="pe-steps"></ol>
+    <button class="btn link" type="button" id="pe-add">+ Add step</button>
+    <div id="pe-keyrow" class="pe-keyrow hidden"><label class="pe-lbl" for="pe-key">Owner key</label><input id="pe-key" type="password" autocomplete="off" placeholder="Needed once to save"></div>
+    <div class="err hidden" id="pe-err" role="alert"></div>
+    <div class="row pe-actions"><button class="btn primary" type="submit" id="pe-save">Save plan</button></div>
+  </form>
+</dialog>
 <dialog class="earlier" id="earlier" aria-labelledby="earlier-title">
   <div class="dlg-head"><h2 id="earlier-title">Earlier updates</h2><button class="btn" type="button" id="earlier-close">Close</button></div>
   <ol class="elist" id="earlier-list"></ol>
@@ -1077,7 +1100,8 @@ dialog.earlier::backdrop { background: rgba(0, 0, 0, 0.28); }
     var n = p.note;
     var noteWork = n ? str(n.current_work != null && n.current_work !== "" ? n.current_work : n.assessment).trim() : "";
     var lastText = ss.length ? str(ss[0].last_text).trim() : "";
-    var work = plain(noteWork || lastText);
+    // Only Grok's interpretation goes on the line; raw prompts stay in the expanded detail.
+    var work = plain(noteWork);
     var supText = n && n.needs_support ? plain(n.needs_support) : "";
     var active = !closed && ss.some(function (s) { return age(s.last_write) < ACTIVE_MS; });
     var lastSeen = ss.length ? ss[0].last_write : null;
@@ -1099,7 +1123,7 @@ dialog.earlier::backdrop { background: rgba(0, 0, 0, 0.28); }
           agents.length ? h("span", { class: "pagents", text: agents.join(", ") }) : null,
           h("span", { class: "sr", text: " (" + stateWord + ")" })
         ]),
-        h("span", { class: "pwork", text: work || (ss.length ? "No update yet" : "No sessions yet") })
+        h("span", { class: "pwork", text: work || (ss.length ? "Just joined" + (agents.length ? ", " + agents[0] : "") + ". Grok is catching up." : "Not started yet") })
       ]),
       h("span", { class: "chev", "aria-hidden": "true", text: "›" })
     ]);
@@ -1142,6 +1166,7 @@ dialog.earlier::backdrop { background: rgba(0, 0, 0, 0.28); }
     setText(o, obj);
     if (obj) track("obj", obj, o);
     o.title = [obj, str(plan.note).trim()].filter(Boolean).join("\n\n");
+    $("plan-edit").classList.toggle("hidden", !!closed);
     var ul = $("steps"); clear(ul);
     var steps = arr(plan.steps), done = 0;
     var isOwner = data && data.role === "owner" && !closed;
@@ -1181,6 +1206,76 @@ dialog.earlier::backdrop { background: rgba(0, 0, 0, 0.28); }
       ]));
     });
   }
+
+  // ---------- edit plan (owner key) ----------
+  var OWN_SEP = " · ";
+  function peRow(st) {
+    var full = str(st.title), owner = "", i = full.lastIndexOf(OWN_SEP);
+    if (i > 0) { owner = full.slice(i + OWN_SEP.length); full = full.slice(0, i); }
+    var title = h("input", { type: "text", maxlength: "80", placeholder: "Step", "aria-label": "Step", class: "pe-title" }); title.value = full;
+    var own = h("input", { type: "text", maxlength: "30", placeholder: "Owner", "aria-label": "Owner", class: "pe-owner" }); own.value = owner;
+    var sel = h("select", { "aria-label": "Status", class: "pe-status" }, ["todo", "doing", "done", "at_risk"].map(function (k) { return h("option", { value: k, text: STATUS_LABEL[k] }); }));
+    var cur = st.owner_status || st.status || "todo"; sel.value = cur === "blocked" ? "at_risk" : cur;
+    var li = h("li", null, [title, own, sel, h("span", { class: "mv" }, [
+      h("button", { class: "btn", type: "button", text: "↑", "aria-label": "Move up", onclick: function () { if (li.previousElementSibling) li.parentNode.insertBefore(li, li.previousElementSibling); } }),
+      h("button", { class: "btn", type: "button", text: "↓", "aria-label": "Move down", onclick: function () { if (li.nextElementSibling) li.parentNode.insertBefore(li.nextElementSibling, li); } }),
+      h("button", { class: "btn", type: "button", text: "✕", "aria-label": "Remove step", onclick: function () { li.remove(); } })
+    ])]);
+    li.dataset.key = str(st.key);
+    li.dataset.ov = st.owner_status ? "1" : "";
+    return li;
+  }
+  function openPlanEditor() {
+    var plan = (data && data.plan) || {};
+    $("pe-obj").value = str(plan.objective);
+    var ul = $("pe-steps"); clear(ul);
+    var steps = arr(plan.steps);
+    (steps.length ? steps : [{}, {}, {}]).forEach(function (s) { ul.appendChild(peRow(s)); });
+    $("pe-keyrow").classList.toggle("hidden", !!creds.key);
+    $("pe-key").value = "";
+    $("pe-err").classList.add("hidden");
+    $("pe-save").disabled = false; $("pe-save").textContent = "Save plan";
+    var dlg = $("planed"); if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+    $("pe-obj").focus();
+  }
+  function closePlanEditor() { var dlg = $("planed"); if (dlg.open) { if (dlg.close) dlg.close(); else dlg.removeAttribute("open"); } }
+  $("plan-edit").addEventListener("click", openPlanEditor);
+  $("planed-cancel").addEventListener("click", closePlanEditor);
+  $("pe-add").addEventListener("click", function () { var li = peRow({}); $("pe-steps").appendChild(li); li.querySelector("input").focus(); });
+  $("planed-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = $("pe-err"), save = $("pe-save");
+    var used = Object.create(null), clearOv = [];
+    var steps = [].slice.call($("pe-steps").children).map(function (li) {
+      var title = li.querySelector(".pe-title").value.trim(), owner = li.querySelector(".pe-owner").value.trim();
+      if (!title) return null;
+      var key = li.dataset.key || (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "step");
+      while (used[key]) key += "-2";
+      used[key] = 1;
+      if (li.dataset.ov) clearOv.push(key);
+      return { key: key, title: owner ? title + OWN_SEP + owner : title, status: li.querySelector(".pe-status").value };
+    }).filter(Boolean);
+    var obj = $("pe-obj").value.trim();
+    if (!obj && !steps.length) { err.textContent = "Add an objective or at least one step."; err.classList.remove("hidden"); return; }
+    var typed = $("pe-key").value.trim();
+    if (!creds.key && !typed) { err.textContent = "Enter the owner key to save."; err.classList.remove("hidden"); $("pe-key").focus(); return; }
+    var prevKey = creds.key;
+    if (typed) creds.key = typed;
+    save.disabled = true; save.textContent = "Saving…";
+    request({ op: "pm", plan: { objective: obj, steps: steps } }).then(function (r) {
+      if (!r.ok) {
+        creds.key = prevKey;
+        save.disabled = false; save.textContent = "Save plan";
+        err.textContent = r.auth || (r.body && /owner|key|auth/.test(str(r.body.error))) ? "That owner key wasn't accepted." :
+          r.net ? "Couldn't reach the server." : "Save failed (" + str(r.body && r.body.error || r.status) + ").";
+        err.classList.remove("hidden");
+        return;
+      }
+      saveCreds(creds);
+      return clearOv.reduce(function (pr, k) { return pr.then(function () { return pmWrite({ step_key: k, status: null, note: "" }); }); }, Promise.resolve())
+        .then(function () { closePlanEditor(); toast("Plan saved"); schedule(0); });
+    });
+  });
 
   // ---------- owner actions ----------
   function toast(msg) {
@@ -1248,7 +1343,7 @@ dialog.earlier::backdrop { background: rgba(0, 0, 0, 0.28); }
     if (e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
     var tg = e.target, tag = tg && tg.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (tg && tg.isContentEditable)) return;
-    if (!creds || !creds.pw || closed || $("app").classList.contains("hidden") || $("earlier").open || popEl) return;
+    if (!creds || !creds.pw || closed || $("app").classList.contains("hidden") || $("earlier").open || $("planed").open || popEl) return;
     cueBuf = (cueBuf + e.key.toLowerCase()).slice(-9);
     if (cueBuf !== "hackathon") return;
     cueBuf = "";
