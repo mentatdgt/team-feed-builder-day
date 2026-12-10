@@ -1,0 +1,68 @@
+// Blank start -> "hackathon" cue -> board fills in. Mocked feed + log_turn. Records a video.
+// Usage: node cue.mjs
+import { chromium } from "playwright";
+const FILE = "file:///home/user/feed/dashboard/index.html";
+const API = "https://bckwrufqtzolfrtgottg.supabase.co/functions/v1/feed";
+const LOG = "https://bckwrufqtzolfrtgottg.supabase.co/functions/v1/log_turn";
+const OUT = "/home/user/feed/tests/out/cue";
+let passed = 0, failed = 0;
+const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); c ? passed++ : failed++; };
+const browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
+const ctx = await browser.newContext({ viewport: { width: 1512, height: 732 }, colorScheme: "dark", recordVideo: { dir: OUT, size: { width: 1512, height: 732 } } });
+const page = await ctx.newPage();
+const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+const T0 = Date.now(); const iso = (s = 0) => new Date(Date.now() - s * 1000).toISOString();
+const d = { space: { id: "x", name: "Demo: Buildathon team", status: "open", expires_at: new Date(Date.now() + 864e5).toISOString(), timezone: "Asia/Singapore" },
+  role: "team", sessions: [], people: [], plan: {}, updates: [], decisions: [], pm: { connected: true, working: false, last_write: null } };
+const fulfill = (r, b) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: b });
+let reads = 0, logCalls = [];
+await page.route(API, (r) => { reads++; fulfill(r, JSON.stringify({ ...d, now: new Date().toISOString() })); });
+await page.route(LOG, (r) => { logCalls.push(JSON.parse(r.request().postData() || "{}")); fulfill(r, '{"ok":true}'); });
+await page.goto(FILE + "#space=<SPACE_ID>&pw=mock");
+await page.waitForSelector("#app:not(.hidden) #headline");
+await page.waitForTimeout(1200);
+await page.evaluate(() => { window.__appeared = new Set(); new MutationObserver(() => document.querySelectorAll(".appear").forEach((e) => window.__appeared.add(e.closest(".prow") ? "person" : e.closest(".step") ? "step" : e.id || e.className))).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] }); });
+ok((await page.textContent("#headline")).includes("Waiting for the team"), "blank: headline waits for the team");
+ok(await page.locator("#people .empty").count() === 1, "blank: people empty state");
+await page.screenshot({ path: OUT + "/0-blank.png" });
+// typing inside an input must not cue
+await page.keyboard.type("hackathon", { delay: 40 });
+await page.waitForTimeout(400);
+ok(logCalls.length === 1, "typing hackathon sends exactly one log_turn (" + logCalls.length + ")");
+const c = logCalls[0] || {};
+ok(c.person === "Gabriel" && c.agent === "claude-code" && c.session_id === "kickoff" && c.turn_id === "t0" && c.kind === "update" && c.body === "Hackathon" && c.password === "mock" && c.event_id, "kickoff payload fields");
+await page.keyboard.type("hackathon", { delay: 20 });
+await page.waitForTimeout(300);
+ok(logCalls.length === 1, "second cue within 30 s is not sent again");
+const sess = (person, agent, text) => ({ person, agent, session_id: person + "-1", last_write: iso(), last_text: text, turns: 1 });
+const step = async (ms, fn) => { await page.waitForTimeout(ms); fn(); };
+await step(300, () => d.sessions.push(sess("Gabriel", "claude-code", "Hackathon")));
+await page.waitForTimeout(1800);
+ok(await page.locator("#people .prow").count() === 1, "Gabriel appears");
+const readsBefore = reads; await page.waitForTimeout(3100);
+ok(reads - readsBefore >= 2, "fast polling after cue (" + (reads - readsBefore) + " reads in 3 s)");
+await step(0, () => d.sessions.push(sess("Mei", "codex", "Mei joined with Codex. Logging is set up.")));
+await page.waitForTimeout(1900);
+ok(await page.evaluate(() => window.__appeared.has("person")), "new person animates in");
+await step(1500, () => d.sessions.push(sess("Arjun", "claude-code", "Arjun joined with Claude Code. Logging is set up.")));
+await step(2500, () => { d.plan = { objective: "Ship a live poll app with results in 90 minutes", steps: [] }; });
+const keys = [["storage", "Storage and tables"], ["page", "Voting page"], ["results", "Live results"], ["merge", "Merge and demo"]];
+for (const [k, title] of keys) await step(1600, () => d.plan.steps.push({ key: k, title, status: "todo" }));
+await page.waitForTimeout(1800);
+ok(await page.locator("#steps .step").count() === 4, "4 plan steps shown");
+ok(await page.evaluate(() => window.__appeared.has("step") && window.__appeared.has("objective")), "steps and objective animate in " + await page.evaluate(() => [...window.__appeared].join(",")));
+ok((await page.textContent("#objective")).includes("live poll"), "objective shown");
+await step(500, () => { d.plan.steps[0].status = "doing"; d.plan.steps[1].status = "doing";
+  d.updates.unshift({ id: 1, kind: "update", level: "info", summary: "Great start! Everyone's in. Key is getting storage live in the next 10 minutes.",
+    bullets: ["Mei is setting up the storage tables", "Arjun is building the voting page", "Gabriel posted the plan: 4 workstreams"], options: ["Arjun: agree the table names with Mei before wiring the page"], people: [], created_at: iso(), as_of: iso() }); });
+await page.waitForTimeout(2500);
+ok((await page.textContent("#headline")).includes("Great start"), "headline from Grok appears");
+ok(await page.locator("#bullets li").count() === 3, "3 bullets");
+await page.screenshot({ path: OUT + "/1-filled.png" });
+const sc = await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight);
+ok(sc, "no scroll when filled");
+ok(errors.length === 0, "no page errors " + errors.join(" | "));
+const vid = page.video(); await ctx.close(); await browser.close();
+console.log("video:", await vid.path());
+console.log(passed + " passed, " + failed + " failed"); console.log(failed ? "SOME FAILED" : "ALL PASSED");
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Team feed</title>
+<style>
+:root {
+  --bg: #f6f6f8;
+  --surface: #ffffff;
+  --surface-2: #fafafa;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.14);
+  --text: #1d1d1f;
+  --text-2: #4a4a4f;
+  --text-3: #6e6e73;
+  --accent: #0071e3;
+  --live: #1a9e4b;
+  --live-text: #137a38;
+  --live-bg: rgba(52, 199, 89, 0.14);
+  --amber: #ff9500;
+  --warn: #a14a00;
+  --warm-bg: rgba(255, 149, 0, 0.08);
+  --warm-line: rgba(255, 149, 0, 0.28);
+  --err: #c4302b;
+  --err-bg: rgba(255, 59, 48, 0.11);
+  --doing: #0060c0;
+  --doing-line: rgba(0, 113, 227, 0.35);
+  --todo-bg: rgba(0, 0, 0, 0.045);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.02);
+  --radius: 14px;
+  /* Type steps. Meta never renders below 11px. */
+  --fs-xs: max(11px, 0.78rem);
+  --fs-sm: 0.875rem;
+  --fs-md: 0.95rem;
+  --fs-lg: 1.06rem;
+  --fs-xl: 1.2rem;
+  font-size: clamp(14px, calc(0.45vw + 0.5vh + 4px), 18px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0b0c;
+    --surface: #1c1c1e;
+    --surface-2: #232325;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #f5f5f7;
+    --text-2: #c7c7cc;
+    --text-3: #8e8e93;
+    --accent: #2997ff;
+    --live: #30d158;
+    --live-text: #30d158;
+    --live-bg: rgba(48, 209, 88, 0.16);
+    --amber: #ff9f0a;
+    --warn: #ffb340;
+    --warm-bg: rgba(255, 159, 10, 0.09);
+    --warm-line: rgba(255, 159, 10, 0.3);
+    --err: #ff6961;
+    --err-bg: rgba(255, 69, 58, 0.16);
+    --doing: #64b5ff;
+    --doing-line: rgba(100, 181, 255, 0.4);
+    --todo-bg: rgba(255, 255, 255, 0.07);
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+h1, h2, h3 { margin: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.hidden { display: none !important; }
+.muted { color: var(--text-3); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.btn {
+  border: 1px solid var(--line-strong); background: var(--surface); border-radius: 8px;
+  padding: 0.3rem 0.7rem; font-size: var(--fs-sm); font-weight: 500; color: var(--text-2);
+}
+.btn:hover { color: var(--text); border-color: var(--text-3); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.06); color: #fff; }
+.btn.link { border: 0; background: none; padding: 0.15rem 0.3rem; color: var(--accent); }
+.btn.link:hover { text-decoration: underline; }
+.label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-3); }
+
+/* ---------- Connect screen ---------- */
+#connect { height: 100%; display: grid; place-items: center; padding: 1.5rem; overflow: auto; }
+.connect-card {
+  width: min(26rem, 100%); background: var(--surface); border-radius: 18px; padding: 2rem;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.08), var(--shadow); border: 1px solid var(--line);
+}
+.connect-card h1 { font-size: var(--fs-xl); font-weight: 600; margin: 0 0 0.25rem; letter-spacing: -0.01em; }
+.connect-card p.sub { margin: 0 0 1.5rem; color: var(--text-2); font-size: var(--fs-md); }
+.field { display: grid; gap: 0.35rem; margin-bottom: 1rem; }
+.field label { font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); }
+.field .hint { font-size: var(--fs-xs); color: var(--text-3); }
+.field input {
+  border: 1px solid var(--line-strong); border-radius: 10px; padding: 0.6rem 0.75rem; background: var(--surface-2);
+  font-size: var(--fs-md); width: 100%;
+}
+.field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,113,227,0.2); }
+.form-error { background: var(--err-bg); color: var(--err); border-radius: 10px; padding: 0.6rem 0.8rem; font-size: var(--fs-sm); margin-bottom: 1rem; }
+.connect-card .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
+.connect-card .btn.primary { padding: 0.55rem 1.2rem; font-size: var(--fs-md); border-radius: 10px; }
+
+/* ---------- App shell ---------- */
+#app { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.topbar {
+  display: flex; align-items: center; gap: 1.1rem; padding: 0.7rem 2rem; min-width: 0;
+  border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.topbar .title { display: flex; align-items: baseline; gap: 0.6rem; min-width: 6rem; flex: 0 1 auto; overflow: hidden; }
+.topbar h1 { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .owner { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.6rem; border-radius: 999px;
+  font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; background: var(--todo-bg); color: var(--text-2);
+}
+.live .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--text-3); flex: none; }
+.live.on { background: var(--live-bg); color: var(--live-text); }
+.live.on .dot { background: var(--live); animation: pulse 2.4s ease-out infinite; }
+.live.off .dot { background: transparent; border: 1.5px solid var(--text-3); }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52,199,89,0.45); } 70% { box-shadow: 0 0 0 0.45rem rgba(52,199,89,0); } 100% { box-shadow: 0 0 0 0 rgba(52,199,89,0); } }
+@media (prefers-reduced-motion: reduce) { .live.on .dot { animation: none; } }
+.until { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
+.telemetry { margin-left: auto; display: flex; align-items: center; font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; flex: none; }
+.telemetry span + span::before { content: "·"; margin: 0 0.5rem; }
+.telemetry b { color: var(--text-2); font-weight: 600; }
+.topbar .tools { display: flex; align-items: center; gap: 0.5rem; }
+.badge-owner { font-size: var(--fs-xs); font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--text-2); white-space: nowrap; }
+.banner {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 2rem; font-size: var(--fs-md);
+  background: var(--todo-bg); border-bottom: 1px solid var(--line); color: var(--text-2);
+}
+.topbar { grid-row: 1; } .banner { grid-row: 2; } main { grid-row: 3; }
+
+main {
+  display: grid; width: 100%; max-width: 1560px; margin: 0 auto; min-height: 0; overflow: hidden;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "story people" "plan plan";
+  gap: 1.1rem clamp(1.5rem, 3vw, 3rem);
+  padding: clamp(1rem, 2.6vh, 2rem) 2rem clamp(0.9rem, 2vh, 1.5rem);
+}
+
+/* ---------- Story: headline, running commentary, suggestions ---------- */
+.story { grid-area: story; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: clamp(0.8rem, 2vh, 1.3rem); }
+.story-top { display: flex; flex-direction: column; gap: clamp(0.7rem, 1.8vh, 1.1rem); padding: 0.5rem 0.75rem; margin: -0.5rem -0.75rem; border-radius: var(--radius); flex: none; }
+.head { display: flex; align-items: flex-start; gap: 1rem; min-width: 0; }
+.head-text { min-width: 0; display: grid; gap: 0.3rem; }
+.headline {
+  font-size: 1.85rem; line-height: 1.2; font-weight: 650; text-wrap: balance; letter-spacing: -0.022em; color: var(--text);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere;
+}
+.headline.long { font-size: 1.45rem; line-height: 1.25; }
+.headline.empty { color: var(--text-3); font-weight: 500; }
+.head-meta { margin: 0; font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm.working + .head-text .head-meta, .head-meta.working { color: var(--doing); }
+.bullets { list-style: none; margin: 0; padding: 0 0 0 calc(48px + 1rem); display: grid; gap: 0.5rem; }
+.bullets li { position: relative; padding-left: 1.05rem; font-size: var(--fs-lg); line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+.bullets li::before { content: ""; position: absolute; left: 0.1rem; top: 0.62em; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); opacity: 0.75; }
+.bullets li.clamp { padding-left: 1.05rem; }
+.bullets li.none { color: var(--text-3); }
+.bullets li.none::before { display: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.story-top.enter .headline { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.story-top.enter .bullets { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) 0.08s both; }
+@media (prefers-reduced-motion: reduce) { .story-top.enter .headline, .story-top.enter .bullets { animation: none; } }
+
+.older-wrap { padding-left: calc(48px + 1rem); display: grid; gap: 0.3rem; flex: none; }
+.older { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.older li { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); column-gap: 0.5rem; align-items: baseline; font-size: var(--fs-sm); color: var(--text-2); }
+.older li .when { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.older li:nth-child(1) { opacity: 0.72; }
+.older li:nth-child(2) { opacity: 0.48; }
+.btn.link.earlier-btn { justify-self: start; font-size: var(--fs-sm); padding-left: 0; }
+
+.suggest {
+  flex: none; margin-left: calc(48px + 1rem); padding: 0.8rem 1rem; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); display: grid; gap: 0.35rem;
+}
+.suggest.warm { background: var(--warm-bg); border-color: var(--warm-line); box-shadow: none; }
+.suggest ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.suggest li { position: relative; padding-left: 1.15rem; font-size: var(--fs-md); line-height: 1.42; color: var(--text); overflow-wrap: anywhere; }
+.suggest li::before { content: "\2192"; position: absolute; left: 0; color: var(--text-3); }
+
+.decided { flex: none; margin-left: calc(48px + 1rem); display: grid; gap: 0.25rem; }
+.decided ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.decided li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.6rem; align-items: baseline; font-size: var(--fs-sm); color: var(--text-2); }
+.decided li b { font-weight: 600; color: var(--text); }
+.decided li .when { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+
+/* ---------- People ---------- */
+.people-col { grid-area: people; min-height: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; flex: none; }
+.col-head .sum { font-size: var(--fs-xs); color: var(--text-3); }
+.plist { list-style: none; margin: 0 -0.4rem; padding: 0.2rem 0.4rem; display: flex; flex-direction: column; gap: 0.3rem; min-height: 0; overflow: auto; }
+.prow { border-radius: 12px; flex: none; }
+.prow.open { background: var(--surface); box-shadow: var(--shadow); outline: 1px solid var(--line); }
+.prow-btn {
+  width: 100%; display: grid; grid-template-columns: 0.7rem minmax(0, 1fr) auto; column-gap: 0.7rem; align-items: start;
+  border: 0; background: none; text-align: left; padding: 0.6rem 0.75rem; border-radius: 12px;
+}
+.prow-btn:hover { background: var(--todo-bg); }
+.prow.open .prow-btn:hover { background: none; }
+.pdot { width: 0.55rem; height: 0.55rem; border-radius: 50%; margin-top: 0.42em; border: 1.5px solid var(--text-3); opacity: 0.7; }
+.pdot.on { background: var(--live); border-color: var(--live); opacity: 1; }
+.pmain { min-width: 0; display: grid; gap: 0.1rem; }
+.pline { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+.pname { font-weight: 600; font-size: var(--fs-lg); white-space: nowrap; }
+.pagents { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pwork { font-size: var(--fs-md); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow.quiet .pwork { color: var(--text-3); }
+.prow.open .pwork { display: none; }
+.chev { color: var(--text-3); font-size: var(--fs-lg); line-height: 1; margin-top: 0.15em; transition: transform 0.15s; }
+.prow.open .chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+.pdetail {
+  margin: 0 0.75rem 0.7rem calc(0.75rem + 0.7rem + 0.7rem); padding-top: 0.55rem; border-top: 1px solid var(--line);
+  max-height: min(16rem, 36vh); overflow: auto; display: grid; gap: 0.5rem; font-size: var(--fs-sm); color: var(--text-2);
+}
+.pdetail p { margin: 0; overflow-wrap: anywhere; }
+.pdetail .dwork { color: var(--text); font-size: var(--fs-md); }
+.pdetail .asof { color: var(--text-3); font-size: var(--fs-xs); margin-left: 0.35rem; white-space: nowrap; }
+.pdetail b { color: var(--text); font-weight: 600; }
+.pdetail .ask { background: var(--warm-bg); border-radius: 8px; padding: 0.4rem 0.55rem; }
+.pdetail .ask .btn.link { font-size: var(--fs-xs); padding: 0 0.2rem; color: var(--text-3); }
+.dsess { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.dsess li { display: grid; gap: 0.05rem; }
+.dsess .dmeta { font-size: var(--fs-xs); color: var(--text-3); }
+.dsess .dtext { -webkit-line-clamp: 2; }
+
+.empty { color: var(--text-3); font-size: var(--fs-md); padding: 0.6rem 0.75rem; }
+
+/* ---------- Plan strip ---------- */
+.plan-strip { grid-area: plan; display: grid; gap: 0.55rem; padding-top: clamp(0.7rem, 1.6vh, 1rem); border-top: 1px solid var(--line); min-width: 0; }
+.plan-head { display: flex; align-items: baseline; gap: 0.75rem; min-width: 0; }
+.plan-head .obj { font-size: var(--fs-sm); color: var(--text-2); flex: 1 1 auto; }
+.plan-head .count { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; flex: none; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.45rem; min-width: 0; }
+.step {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.65rem;
+  border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: var(--fs-sm); color: var(--text);
+}
+.step .ic { flex: none; width: 1rem; text-align: center; font-weight: 700; line-height: 1; }
+.step .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.step.done { background: transparent; }
+.step.done .ic { color: var(--live); }
+.step.done .lbl { color: var(--text-3); }
+.step.doing { border-color: var(--doing-line); }
+.step.doing .ic { color: var(--doing); font-size: 0.8em; }
+.step.doing .lbl { font-weight: 500; }
+.step.risk { background: var(--warm-bg); border-color: var(--warm-line); }
+.step.risk .ic { color: var(--warn); }
+.step.todo { background: transparent; border-style: dashed; }
+.step.todo .ic, .step.todo .lbl { color: var(--text-3); }
+.step.owned { box-shadow: inset 0 -2px 0 var(--line-strong); }
+.step.editable { cursor: pointer; }
+.step.editable:hover { border-color: var(--text-3); }
+.steps .none { font-size: var(--fs-sm); color: var(--text-3); }
+
+/* ---------- Earlier updates dialog ---------- */
+dialog.earlier {
+  width: min(38rem, calc(100vw - 2rem)); max-height: min(72vh, 44rem); padding: 0; border: 1px solid var(--line-strong);
+  border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 18px 60px rgba(0,0,0,0.25);
+}
+dialog.earlier[open] { display: flex; flex-direction: column; }
+dialog.earlier::backdrop { background: rgba(0, 0, 0, 0.28); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1.15rem; border-bottom: 1px solid var(--line); flex: none; }
+.dlg-head h2 { font-size: var(--fs-lg); font-weight: 600; }
+.elist { list-style: none; margin: 0; padding: 0.4rem 1.15rem 1rem; overflow: auto; min-height: 0; display: grid; gap: 0; }
+.elist > li { padding: 0.75rem 0; display: grid; gap: 0.35rem; }
+.elist > li + li { border-top: 1px solid var(--line); }
+.elist .when { font-size: var(--fs-xs); color: var(--text-3); }
+.elist .sum { margin: 0; font-size: var(--fs-md); font-weight: 500; overflow-wrap: anywhere; }
+.elist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.elist ul li { position: relative; padding-left: 0.95rem; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+.elist ul li::before { content: ""; position: absolute; left: 0.1rem; top: 0.58em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); opacity: 0.7; }
+
+/* Owner popover */
+.pop {
+  position: fixed; z-index: 20; width: 18rem; background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: 12px; padding: 0.85rem; box-shadow: 0 12px 40px rgba(0,0,0,0.18); display: grid; gap: 0.6rem;
+}
+.pop .ttl { font-weight: 600; font-size: var(--fs-md); -webkit-line-clamp: 2; }
+.pop select, .pop input { width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0.4rem 0.5rem; background: var(--surface-2); font-size: var(--fs-sm); }
+.pop .row { display: flex; justify-content: flex-end; gap: 0.4rem; }
+.pop .err { color: var(--err); font-size: var(--fs-xs); }
+.toast {
+  position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+  padding: 0.5rem 1rem; border-radius: 10px; font-size: var(--fs-sm); z-index: 30;
+}
+
+/* ---------- Change highlight ----------
+   A soft tint + ring painted behind the element's content, fading out over ~1.2 s.
+   The class stays 1.5 s; re-renders mid-flash resume via a negative --hl-delay. */
+:root {
+  --hl-bg: color-mix(in srgb, var(--accent) 10%, transparent);
+  --hl-ring: color-mix(in srgb, var(--accent) 50%, transparent);
+  --hl-warm-bg: color-mix(in srgb, var(--amber) 14%, transparent);
+  --hl-warm-ring: color-mix(in srgb, var(--amber) 65%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hl-bg: color-mix(in srgb, var(--accent) 18%, transparent);
+    --hl-ring: color-mix(in srgb, var(--accent) 65%, transparent);
+    --hl-warm-bg: color-mix(in srgb, var(--amber) 18%, transparent);
+    --hl-warm-ring: color-mix(in srgb, var(--amber) 70%, transparent);
+  }
+}
+.hl { position: relative; isolation: isolate; }
+.hl::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: var(--hl-bg); box-shadow: inset 0 0 0 1.5px var(--hl-ring);
+  animation: hl-fade 1.2s cubic-bezier(0.3, 0, 0.4, 1) var(--hl-delay, 0s) both;
+}
+.hl.warm::after { background: var(--hl-warm-bg); box-shadow: inset 0 0 0 1.5px var(--hl-warm-ring); }
+.appear { animation: pop-in 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) var(--ap-delay, 0s) both; }
+@keyframes pop-in { 0% { opacity: 0; transform: translateY(10px) scale(0.98); } 100% { opacity: 1; transform: none; } }
+@keyframes hl-fade { 0% { opacity: 0; } 12% { opacity: 1; } 35% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .hl::after { animation: none; opacity: 1; background: none; }
+  .appear { animation: none; }
+}
+
+/* ---------- PM bot mascot (original pixel art, 16x16 cells at 3 px) ---------- */
+.pm { flex: none; display: inline-flex; }
+.bot { flex: none; width: 48px; height: 48px; display: block; margin-top: 0.1rem; }
+.bot svg { width: 48px; height: 48px; display: block; overflow: visible; shape-rendering: crispEdges; image-rendering: pixelated; }
+.bot {
+  --b-o: #46505f; --b-h: #e3e8ef; --b-b: #cfd6e0; --b-f: #1d2633; --b-e: #4fdcff; --b-m: #6b7787; --b-on: #4fdcff;
+  --b-k1: #ff8a3d; --b-k2: #ffd23d; --b-ear: #9aa4b2; --b-a: #46505f; --b-l: #ff6b5e; --b-l-dim: #8a4a45; --b-z: #8e8e93;
+}
+@media (prefers-color-scheme: dark) {
+  .bot { --b-o: #a3aec0; --b-h: #3d4655; --b-b: #343c4a; --b-f: #0b0f15; --b-m: #556072; --b-ear: #6c7789; --b-a: #a3aec0; --b-l-dim: #5a3532; }
+}
+.bot .c-O { fill: var(--b-o); } .bot .c-H { fill: var(--b-h); } .bot .c-B { fill: var(--b-b); } .bot .c-F { fill: var(--b-f); }
+.bot .c-E { fill: var(--b-ear); } .bot .c-A { fill: var(--b-a); } .bot .c-K { fill: var(--b-k1); } .bot .c-k { fill: var(--b-k2); }
+.bot .c-e { fill: var(--b-e); } .bot .c-m { fill: var(--b-m); } .bot .c-L { fill: var(--b-l); } .bot .c-z { fill: var(--b-z); }
+.bot .c-s { fill: var(--b-k2); } .bot .c-S { fill: var(--b-e); }
+.bot .shut, .bot .zz, .bot .spark { opacity: 0; }
+/* not connected: grey, eyes shut, z z */
+.pm.off .bot svg { filter: grayscale(1); opacity: 0.5; }
+.pm.off .bot .eyes { opacity: 0; }
+.pm.off .bot .shut, .pm.off .bot .zz { opacity: 1; }
+.pm.off .bot .c-L { fill: var(--b-l-dim); }
+.pm.off .bot .zz { animation: bot-zz 3s ease-in-out infinite; }
+/* idle: slow blink */
+.pm.idle .bot .eyes { animation: bot-eyes-blink 4.6s step-end infinite; }
+.pm.idle .bot .shut { animation: bot-shut-blink 4.6s step-end infinite; }
+/* working: eyes scan, antenna blinks, mouth "types" */
+.pm.working .bot .eyes { animation: bot-scan 1.8s step-end infinite; }
+.pm.working .bot .c-L { animation: bot-light 0.9s step-end infinite; }
+.pm.working .bot .mouth .c-m { animation: bot-type 1.2s step-end infinite; }
+.pm.working .bot .mouth .c-m:nth-child(2) { animation-delay: 0.15s; }
+.pm.working .bot .mouth .c-m:nth-child(3) { animation-delay: 0.3s; }
+.pm.working .bot .mouth .c-m:nth-child(4) { animation-delay: 0.45s; }
+/* celebrate: a hop and a sparkle */
+.pm.celebrate .bot svg { animation: bot-hop 1s cubic-bezier(0.3, 0, 0.3, 1); }
+.pm.celebrate .bot .spark { animation: bot-spark 1s step-end; }
+@keyframes bot-scan { 0% { transform: translateX(0); } 25% { transform: translateX(-1px); } 50% { transform: translateX(0); } 75% { transform: translateX(1px); } }
+@keyframes bot-light { 0% { fill: var(--b-l); } 50% { fill: var(--b-l-dim); } }
+@keyframes bot-type { 0% { fill: var(--b-on); } 30% { fill: var(--b-m); } }
+@keyframes bot-eyes-blink { 0% { opacity: 1; } 93% { opacity: 0; } 96% { opacity: 1; } }
+@keyframes bot-shut-blink { 0% { opacity: 0; } 93% { opacity: 1; } 96% { opacity: 0; } }
+@keyframes bot-zz { 0%, 100% { opacity: 0.35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-1px); } }
+@keyframes bot-hop { 0%, 100% { transform: translateY(0); } 22% { transform: translateY(-5px); } 44% { transform: translateY(0); } 62% { transform: translateY(-2px); } 80% { transform: translateY(0); } }
+@keyframes bot-spark { 0% { opacity: 1; } 20% { opacity: 0.3; } 35% { opacity: 1; } 60% { opacity: 0.4; } 75% { opacity: 1; } 92% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pm .bot svg, .pm .bot svg * { animation: none !important; }
+  .pm.working .bot .mouth .c-m { fill: var(--b-on); }
+}
+
+/* Narrow / short screens: stack and allow page scroll. */
+@media (max-width: 899px), (max-height: 539px) {
+  body { overflow: auto; }
+  #app { height: auto; min-height: 100%; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "story" "plan" "people"; overflow: visible; padding: 1rem; }
+  .story { overflow: visible; }
+  .plist { overflow: visible; }
+  .headline { font-size: 1.5rem; }
+  .bullets, .older-wrap { padding-left: 0; }
+  .suggest, .decided { margin-left: 0; }
+  .steps { flex-wrap: wrap; }
+  .step { flex: 1 1 9rem; }
+  .topbar { flex-wrap: wrap; padding: 0.75rem 1rem; gap: 0.6rem 1rem; }
+  .topbar .title { flex: 1 1 60%; }
+  .topbar .tools { order: 1; margin-left: auto; }
+  .live { order: 2; }
+  .until { order: 3; }
+  .telemetry { margin-left: 0; flex-wrap: wrap; white-space: normal; order: 5; width: 100%; }
+  #disconnect { min-height: 44px; }
+  .banner { padding: 0.6rem 1rem; }
+}
+</style>
+</head>
+<body>
+
+<section id="connect" class="hidden" aria-labelledby="connect-title">
+  <form class="connect-card" id="connect-form" autocomplete="off" novalidate>
+    <h1 id="connect-title">Team feed</h1>
+    <p class="sub">Connect to your team's space to see where things stand and who is working on what.</p>
+    <div class="form-error hidden" id="connect-error" role="alert"></div>
+    <div class="field">
+      <label for="f-space">Space ID</label>
+      <input id="f-space" name="space" spellcheck="false" autocapitalize="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required>
+    </div>
+    <div class="field">
+      <label for="f-pw">Team password</label>
+      <input id="f-pw" name="pw" type="password" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="f-key">Owner key <span class="muted">(optional)</span></label>
+      <input id="f-key" name="key" type="password" autocomplete="off">
+      <span class="hint">Only the owner needs this. It lets you change plan steps and clear help requests.</span>
+    </div>
+    <div class="actions"><button class="btn primary" type="submit" id="connect-btn">Connect</button></div>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <header class="topbar">
+    <div class="title"><h1 id="space-name">&nbsp;</h1><span class="owner" id="space-owner"></span></div>
+    <span class="live off" id="live" role="status" aria-live="polite"><span class="dot"></span><span id="live-text">Connecting…</span></span>
+    <span class="until" id="until"></span>
+    <div class="telemetry num" id="telemetry"></div>
+    <div class="tools">
+      <span class="badge-owner hidden" id="owner-badge" title="Owner key active">Owner</span>
+      <button class="btn" id="disconnect" type="button">Disconnect</button>
+    </div>
+  </header>
+  <div class="banner hidden" id="banner" role="status"></div>
+  <main>
+    <section class="story" id="story" aria-label="Where we're at">
+      <div class="story-top" id="story-top">
+        <div class="head">
+          <span class="pm off" id="pm"><span class="bot" id="bot" aria-hidden="true"></span></span>
+          <div class="head-text">
+            <h2 class="headline" id="headline" aria-live="polite"></h2>
+            <p class="head-meta num" id="pm-label">Not connected</p>
+          </div>
+        </div>
+        <ul class="bullets" id="bullets" aria-label="Running commentary"></ul>
+      </div>
+      <div class="older-wrap" id="older-wrap">
+        <ul class="older" id="older" aria-label="Previous updates"></ul>
+        <button class="btn link earlier-btn hidden" type="button" id="earlier-btn" aria-haspopup="dialog" aria-controls="earlier"></button>
+      </div>
+      <section class="suggest hidden" id="suggest" aria-labelledby="suggest-title">
+        <h3 class="label" id="suggest-title">Grok suggests</h3>
+        <ul id="suggest-list"></ul>
+      </section>
+      <section class="decided hidden" id="decisions-panel" aria-labelledby="decided-title">
+        <h3 class="label" id="decided-title">Decided</h3>
+        <ul id="decisions"></ul>
+      </section>
+    </section>
+    <section class="people-col" aria-labelledby="people-title">
+      <div class="col-head"><h3 class="label" id="people-title">Who's doing what</h3><span class="sum" id="people-sum"></span></div>
+      <ul class="plist" id="people"></ul>
+    </section>
+    <section class="plan-strip" id="plan-panel" aria-labelledby="plan-title">
+      <div class="plan-head"><h3 class="label" id="plan-title">Plan</h3><span class="obj ell" id="objective"></span><span class="count num" id="plan-count"></span></div>
+      <ol class="steps" id="steps"></ol>
+    </section>
+  </main>
+</div>
+
+<dialog class="earlier" id="earlier" aria-labelledby="earlier-title">
+  <div class="dlg-head"><h2 id="earlier-title">Earlier updates</h2><button class="btn" type="button" id="earlier-close">Close</button></div>
+  <ol class="elist" id="earlier-list"></ol>
+</dialog>
+
+<script>
+"use strict";
+(function () {
+  var API = "https://bckwrufqtzolfrtgottg.supabase.co/functions/v1/feed";
+  var POLL_MS = 5000;
+  var STORE = "teamfeed.creds";
+  var FAST_MS = 1500, fastUntil = 0;
+  var LOG_API = "https://bckwrufqtzolfrtgottg.supabase.co/functions/v1/log_turn";
+
+  var STATUS_LABEL = { todo: "Not started", doing: "In progress", done: "Done", at_risk: "At risk", blocked: "Blocked" };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var creds = null;
+  var data = null;
+  var skew = 0;            // server now - local now (ms)
+  var timer = null;
+  var inflight = false;
+  var failures = 0;
+  var lastOk = 0;
+  var closed = false;
+  var popEl = null;
+
+  // ---------- tiny DOM helper: text only, never innerHTML ----------
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      var v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = String(v);
+      else if (k.slice(0, 2) === "on") el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : String(v));
+    }
+    if (kids != null) (Array.isArray(kids) ? kids : [kids]).forEach(function (c) {
+      if (c == null || c === false) return;
+      el.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    });
+    return el;
+  }
+  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+  function str(v) { return v == null ? "" : String(v); }
+  function arr(v) { return Array.isArray(v) ? v : []; }
+
+  // ---------- change highlight ----------
+  // Each render registers (key, signature, element). After the render, keys whose signature
+  // differs from the previous render glow briefly. The first render never glows, and a
+  // re-render with the same data does not restart a glow that is already running.
+  var HL_MS = 1500;
+  var sigPrev = null;      // key -> signature from the last render
+  var sigNext = null;      // being filled by the current render
+  var hlEls = [];          // [key, element, warmOnly]
+  var hlActive = Object.create(null); // key -> { t0, warm }
+  function track(key, sig, el, opts) {
+    sigNext[key] = sig;
+    hlEls.push([key, el, opts || {}]);
+  }
+  function resetHighlights() { sigPrev = null; hlActive = Object.create(null); }
+  function applyHighlights() {
+    var prev = sigPrev, next = sigNext, tNow = Date.now(), fresh = [];
+    if (prev) for (var k in next) {
+      if (prev[k] === next[k]) continue;
+      var meta = null;
+      for (var i = 0; i < hlEls.length; i++) if (hlEls[i][0] === k) { meta = hlEls[i][2]; break; }
+      // A support box only glows when its text appears or changes, never when it is cleared.
+      if (meta && meta.onlyIfSet && !next[k]) continue;
+      hlActive[k] = { t0: tNow, appear: !(k in prev), warm: !!(meta && (meta.warm || (meta.warmIf && meta.warmIf(prev)))) };
+      fresh.push(k);
+    }
+    for (var a in hlActive) if (tNow - hlActive[a].t0 >= HL_MS) delete hlActive[a];
+    hlEls.forEach(function (x) {
+      var st = hlActive[x[0]]; if (!st) return;
+      var el = x[1], elapsed = tNow - st.t0;
+      el.classList.add("hl");
+      if (st.warm) el.classList.add("warm");
+      if (st.appear && elapsed < 700) { el.classList.add("appear"); el.style.setProperty("--ap-delay", -elapsed + "ms"); }
+      el.style.setProperty("--hl-delay", -elapsed + "ms");
+      setTimeout(function () { el.classList.remove("hl", "warm", "appear"); el.style.removeProperty("--hl-delay"); el.style.removeProperty("--ap-delay"); }, HL_MS - elapsed);
+    });
+    sigPrev = next; sigNext = null; hlEls = [];
+    return fresh;
+  }
+
+  // ---------- PM bot mascot ----------
+  // An original 16x16 pixel robot drawn with SVG rects. Letters map to palette classes (c-X).
+  var BOT = [
+    "       LL       ",
+    "       AA       ",
+    "       AA       ",
+    "  OOOOOOOOOOOO  ",
+    "  OHHHHHHHHHHO  ",
+    " EOHFFFFFFFFHOE ",
+    " EOHFFFFFFFFHOE ",
+    " EOHFFFFFFFFHOE ",
+    "  OHFFFFFFFFHO  ",
+    "  OHHHHHHHHHHO  ",
+    "  OHHHHHHHHHHO  ",
+    "  OOOOOOOOOOOO  ",
+    "   OBBBBBBBBO   ",
+    "   OBBKkkKBBO   ",
+    "   OBBBBBBBBO   ",
+    "    OO    OO    "
+  ];
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs) {
+    var el = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+  function pixels(parent, rows, ox, oy) {
+    rows.forEach(function (row, y) {
+      for (var x = 0; x < row.length;) {
+        var c = row[x];
+        if (c === " ") { x++; continue; }
+        var w = 1; while (row[x + w] === c) w++;
+        parent.appendChild(svgEl("rect", { x: x + (ox || 0), y: y + (oy || 0), width: w, height: 1, "class": "c-" + c }));
+        x += w;
+      }
+    });
+    return parent;
+  }
+  function buildBot() {
+    var svg = svgEl("svg", { viewBox: "0 0 16 16", width: "32", height: "32", focusable: "false" });
+    pixels(svg, BOT);
+    var eyes = svgEl("g", { "class": "eyes" });
+    pixels(eyes, ["ee  ee", "ee  ee"], 5, 6);
+    svg.appendChild(eyes);
+    var shut = svgEl("g", { "class": "shut" });
+    pixels(shut, ["ee  ee"], 5, 7);
+    svg.appendChild(shut);
+    var mouth = svgEl("g", { "class": "mouth" });
+    for (var i = 0; i < 4; i++) mouth.appendChild(svgEl("rect", { x: 6 + i, y: 10, width: 1, height: 1, "class": "c-m" }));
+    svg.appendChild(mouth);
+    var zz = svgEl("g", { "class": "zz" });
+    pixels(zz, ["zzzz", "  z ", " z  ", "zzzz"], 12, -2);
+    svg.appendChild(zz);
+    var spark = svgEl("g", { "class": "spark" });
+    pixels(spark, [" s ", "sss", " s "], -3, 1);
+    pixels(spark, [" S ", "SSS", " S "], 16, 4);
+    pixels(spark, ["s"], 14, 0);
+    svg.appendChild(spark);
+    $("bot").appendChild(svg);
+  }
+  buildBot();
+  var celebrateTimer = null;
+  function celebrate() {
+    var el = $("pm");
+    el.classList.remove("celebrate");
+    void el.offsetWidth; // restart the animation if it is already running
+    el.classList.add("celebrate");
+    clearTimeout(celebrateTimer);
+    celebrateTimer = setTimeout(function () { el.classList.remove("celebrate"); }, 1100);
+  }
+  function renderPm(pm, latest) {
+    var el = $("pm"), label = $("pm-label");
+    var state = !pm || !pm.connected ? "off" : pm.working ? "working" : "idle";
+    el.classList.remove("off", "idle", "working");
+    el.classList.add(state);
+    var lastAt = (pm && pm.last_write) || (latest && latest.created_at);
+    var last = lastAt ? hm(lastAt) : "";
+    var s;
+    if (state === "working") {
+      s = "Grok is reading new activity…" + (last ? " · last update " + last : "");
+      el.title = "Grok is reading the latest activity" + (pm.working_since && hm(pm.working_since) ? " (since " + hm(pm.working_since) + ")" : "");
+    } else if (state === "idle") {
+      s = last ? "Updated " + last : "Watching for new activity";
+      el.title = "Grok is connected and watching for new activity";
+    } else {
+      s = "Not connected" + (last ? " · last update " + last : "");
+      el.title = "Grok isn't connected to this space";
+    }
+    setText(label, s);
+    label.classList.toggle("working", state === "working");
+  }
+
+  // ---------- time ----------
+  function now() { return Date.now() + skew; }
+  function t(iso) { var d = new Date(iso); return isNaN(d) ? null : d; }
+  function hm(iso) {
+    var d = t(iso); if (!d) return "";
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  // Short names for zones where Intl only offers "GMT+8"-style labels.
+  var TZ_ABBR = {
+    "Asia/Singapore": "SGT", "Asia/Hong_Kong": "HKT", "Asia/Tokyo": "JST", "Asia/Seoul": "KST",
+    "Asia/Kolkata": "IST", "Asia/Calcutta": "IST", "Asia/Manila": "PHT", "Asia/Jakarta": "WIB",
+    "Asia/Kuala_Lumpur": "MYT", "Asia/Bangkok": "ICT", "Asia/Ho_Chi_Minh": "ICT", "Asia/Taipei": "CST",
+    "Asia/Shanghai": "CST", "Asia/Dubai": "GST"
+  };
+  function viewerTz() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } }
+  function validTz(tz) { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch (e) { return false; } }
+  function zoneName(d, tz) {
+    if (TZ_ABBR[tz]) return TZ_ABBR[tz];
+    try {
+      var p = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(d);
+      for (var i = 0; i < p.length; i++) if (p[i].type === "timeZoneName") return p[i].value;
+    } catch (e) {}
+    return tz;
+  }
+  // Plain wall-clock time: "7:40 AM" today, "Thu, Dec 17, 7:40 AM" otherwise.
+  // When the space's zone differs from the viewer's, use the space's zone and name it.
+  function wallTime(iso, tz) {
+    var d = t(iso); if (!d) return "";
+    var zone = tz && tz !== viewerTz() && validTz(tz) ? tz : null;
+    var base = zone ? { timeZone: zone } : {};
+    function o(x) { var r = {}; for (var k in base) r[k] = base[k]; for (var j in x) r[j] = x[j]; return r; }
+    var ymd = new Intl.DateTimeFormat("en-CA", o({ year: "numeric", month: "2-digit", day: "2-digit" }));
+    var time = d.toLocaleTimeString([], o({ hour: "numeric", minute: "2-digit" }));
+    var s = ymd.format(d) === ymd.format(new Date(now())) ? time :
+      d.toLocaleDateString([], o({ weekday: "short", month: "short", day: "numeric" })) + ", " + time;
+    return zone ? s + " " + zoneName(d, zone) : s;
+  }
+  function age(iso) { var d = t(iso); return d ? now() - d.getTime() : Infinity; }
+
+  // ---------- credentials ----------
+  function loadCreds() {
+    try { var c = JSON.parse(sessionStorage.getItem(STORE) || "null"); if (c && c.space && (c.pw || c.key)) return c; } catch (e) {}
+    return null;
+  }
+  function saveCreds(c) { try { sessionStorage.setItem(STORE, JSON.stringify(c)); } catch (e) {} }
+  function dropCreds() { try { sessionStorage.removeItem(STORE); } catch (e) {} }
+
+  function takeFragment() {
+    var hash = location.hash.replace(/^#/, "");
+    if (!hash) return null;
+    var q = new URLSearchParams(hash);
+    var space = q.get("space"), pw = q.get("pw") || q.get("password"), key = q.get("key");
+    if (!space && !pw && !key) return null;
+    // Remove secrets from the address bar right away.
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; }
+    if (!space || !(pw || key)) return { partial: { space: space || "" } };
+    return { space: space.trim(), pw: (pw || "").trim(), key: (key || "").trim() };
+  }
+
+  // ---------- connect screen ----------
+  function showConnect(msg, spaceId) {
+    stopPolling();
+    data = null;
+    $("app").classList.add("hidden");
+    $("connect").classList.remove("hidden");
+    closePop(); closeEarlier();
+    var err = $("connect-error");
+    if (msg) { err.textContent = msg; err.classList.remove("hidden"); } else err.classList.add("hidden");
+    $("f-space").value = spaceId || "";
+    $("f-pw").value = "";
+    $("f-key").value = "";
+    document.title = "Team feed";
+    (spaceId ? $("f-pw") : $("f-space")).focus();
+  }
+  $("connect-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var space = $("f-space").value.trim(), pw = $("f-pw").value, key = $("f-key").value.trim();
+    var err = $("connect-error");
+    if (!space) { err.textContent = "Enter the space ID."; err.classList.remove("hidden"); $("f-space").focus(); return; }
+    if (!pw && !key) { err.textContent = "Enter the team password."; err.classList.remove("hidden"); $("f-pw").focus(); return; }
+    start({ space: space, pw: pw, key: key });
+  });
+  $("disconnect").addEventListener("click", function () {
+    var sid = creds && creds.space;
+    dropCreds(); creds = null;
+    showConnect("", sid);
+  });
+
+  function start(c) {
+    creds = c;
+    closed = false; failures = 0; lastOk = 0; openPerson = null; headUid = null;
+    resetHighlights();
+    $("connect-btn").disabled = true;
+    $("connect-btn").textContent = "Connecting…";
+    request({ op: "read" }).then(function (r) {
+      $("connect-btn").disabled = false; $("connect-btn").textContent = "Connect";
+      if (r.ok) {
+        saveCreds(creds);
+        $("f-pw").value = ""; $("f-key").value = "";
+        $("connect").classList.add("hidden");
+        $("app").classList.remove("hidden");
+        onData(r.body);
+        schedule();
+      } else if (r.auth) {
+        var sid = creds.space; dropCreds(); creds = null;
+        showConnect(authMessage(r.body && r.body.error, !!c.key && !c.pw), sid);
+      } else {
+        // Network or server trouble before first load: stay on the form, keep creds in memory.
+        showConnect(r.status === 429 ? "Too many requests right now. Try again in a moment." :
+          "Can't reach the team feed. Check your connection and try again.", creds.space);
+        creds = null;
+      }
+    });
+  }
+  function authMessage(code, keyOnly) {
+    if (code === "unknown_space") return "No space with that ID. Check the ID and try again.";
+    if (code === "bad_password") return keyOnly ? "That owner key doesn't match this space." : "That password doesn't match this space.";
+    if (code === "bad_key") return "That owner key doesn't match this space.";
+    return "Couldn't sign in to that space (" + str(code || "unauthorized") + ").";
+  }
+
+  // ---------- network ----------
+  function request(extra) {
+    var body = { space: creds.space };
+    if (creds.key) body.key = creds.key; else body.password = creds.pw;
+    for (var k in extra) body[k] = extra[k];
+    var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctl) ctl.abort(); }, 12000);
+    return fetch(API, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: ctl ? ctl.signal : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (j) {
+        clearTimeout(to);
+        var ok = res.ok && j && j.ok !== false;
+        return { ok: ok, status: res.status, body: j, auth: res.status === 401 || res.status === 403 };
+      });
+    }).catch(function () { clearTimeout(to); return { ok: false, status: 0, body: null, net: true }; });
+  }
+
+  function schedule(delay) {
+    clearTimeout(timer);
+    if (document.hidden || !creds) return;
+    timer = setTimeout(poll, delay == null ? (Date.now() < fastUntil ? FAST_MS : POLL_MS) : delay);
+  }
+  function stopPolling() { clearTimeout(timer); timer = null; }
+  function poll() {
+    if (!creds || inflight) return;
+    inflight = true;
+    request({ op: "read" }).then(function (r) {
+      inflight = false;
+      if (!creds) return;
+      if (r.ok) { failures = 0; onData(r.body); schedule(closed ? 30000 : undefined); return; }
+      if (r.auth) {
+        var sid = creds.space; dropCreds(); creds = null;
+        showConnect(r.body && r.body.error === "unknown_space" ? authMessage("unknown_space") :
+          "The password for this space no longer works. It may have been changed.", sid);
+        return;
+      }
+      failures++;
+      setLive();
+      var backoff = r.status === 429 ? 15000 : Math.min(30000, POLL_MS * Math.pow(1.6, failures - 1));
+      schedule(backoff);
+    });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!creds) return;
+    if (document.hidden) stopPolling(); else { schedule(0); }
+  });
+  window.addEventListener("online", function () { if (creds && !document.hidden) schedule(0); });
+
+  // ---------- render ----------
+  function onData(d) {
+    data = d || {};
+    var sn = t(data.now);
+    if (sn) skew = sn.getTime() - Date.now();
+    lastOk = Date.now();
+    var sp = data.space || {};
+    var exp = t(sp.expires_at);
+    closed = (sp.status && sp.status !== "open") || (exp && exp.getTime() <= now());
+    render();
+  }
+
+  function setLive() {
+    var el = $("live"), txt = $("live-text");
+    el.classList.remove("on", "off");
+    if (closed) { el.classList.add("off"); txt.textContent = "Closed"; el.title = "This space is closed. No longer live."; return; }
+    if (failures === 0 && lastOk) { el.classList.add("on"); txt.textContent = "Live"; el.title = "Last refreshed " + new Date(lastOk).toLocaleTimeString(); return; }
+    el.classList.add("off");
+    txt.textContent = lastOk ? "Reconnecting · data from " + hm(new Date(lastOk).toISOString()) : "Connecting…";
+    el.title = "";
+  }
+  function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
+
+  function render() {
+    var d = data || {};
+    var sp = d.space || {};
+    setText($("space-name"), str(sp.name) || "Team space");
+    setText($("space-owner"), sp.owner ? "Owner: " + sp.owner : "");
+    document.title = (str(sp.name) || "Team feed") + " · Team feed";
+    $("owner-badge").classList.toggle("hidden", d.role !== "owner");
+
+    setLive();
+
+    // open-until / closed-at: plain wall-clock time, never a countdown
+    var until = $("until"), exp = t(sp.expires_at);
+    if (!closed) setText(until, exp ? "Open until " + wallTime(sp.expires_at, sp.timezone) : "");
+    else {
+      var closedAt = sp.closed_at || (exp && exp.getTime() <= now() ? sp.expires_at : null);
+      setText(until, closedAt ? "at " + wallTime(closedAt, sp.timezone) : "");
+    }
+
+    var banner = $("banner"); clear(banner);
+    if (closed) {
+      banner.className = "banner closed";
+      banner.appendChild(h("span", { text: "This space is closed. Agents can no longer log here." }));
+    } else banner.className = "banner hidden";
+
+    renderTelemetry(d.telemetry || {});
+    sigNext = Object.create(null); hlEls = [];
+    var ups = arr(d.updates);
+    renderUpdates(ups);
+    renderPeople(d);
+    renderPlan(d.plan);
+    renderDecisions(arr(d.decisions));
+    var fresh = applyHighlights();
+    renderPm(d.pm, ups[0]);
+    if (fresh.some(function (k) { return k.slice(0, 2) === "u:"; })) celebrate();
+    fit();
+  }
+
+  // Keep the story column inside one screen. When space is short, give up, in order:
+  // decisions, the older one-liners, bullet lines (2, then 1 line each), headline lines.
+  var NARROW = window.matchMedia("(max-width: 899px), (max-height: 539px)");
+  function fit() {
+    if ($("app").classList.contains("hidden")) return;
+    var story = $("story"), dec = $("decisions-panel"), head = $("headline");
+    var older = Array.prototype.slice.call($("older").children);
+    var bullets = Array.prototype.slice.call($("bullets").children);
+    var sugg = Array.prototype.slice.call($("suggest-list").children);
+    dec.style.display = "";
+    older.forEach(function (li) { li.style.display = ""; });
+    function clampAll(list, n) { list.forEach(function (li) { li.classList.toggle("clamp", !!n); li.style.webkitLineClamp = n ? String(n) : ""; }); }
+    clampAll(bullets, 0); clampAll(sugg, 0);
+    head.style.webkitLineClamp = "";
+    if (NARROW.matches) return;
+    var over = function () { return story.scrollHeight > story.clientHeight + 1; };
+    var steps = [
+      function () { dec.style.display = "none"; },
+      function () { if (older[1]) older[1].style.display = "none"; },
+      function () { clampAll(bullets, 2); },
+      function () { if (older[0]) older[0].style.display = "none"; },
+      function () { clampAll(sugg, 1); },
+      function () { head.style.webkitLineClamp = "2"; },
+      function () { clampAll(bullets, 1); }
+    ];
+    for (var i = 0; i < steps.length && over(); i++) steps[i]();
+    bullets.concat(sugg).forEach(function (li) { li.title = li.classList.contains("clamp") ? li.textContent : ""; });
+  }
+  var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { if (data) render(); }, 80); });
+
+  function renderTelemetry(tm) {
+    var el = $("telemetry"); clear(el);
+    function item(label, val) { el.appendChild(h("span", null, [h("b", { text: val }), " " + label])); }
+    if (tm.people != null) item(tm.people === 1 ? "person" : "people", tm.people);
+    if (tm.sessions != null) item(tm.sessions === 1 ? "session" : "sessions", tm.sessions);
+    el.appendChild(h("span", null, ["last heard ", h("b", { text: tm.last_write ? hm(tm.last_write) : "none yet" })]));
+  }
+
+  // ---------- headline + running commentary ----------
+  var headUid = null;     // uid of the update currently in the headline
+  var enterTimer = null;
+  function uidOf(u) { return "u:" + (u.id != null ? str(u.id) : str(u.created_at) + str(u.summary)); }
+  // Plain words for display: drop file names, code-ish lists, turn ids and snake_case status words.
+  var EXT = "sql|js|mjs|cjs|ts|tsx|jsx|html|css|json|md|py|sh|ya?ml|toml|txt";
+  function plain(v) {
+    var x = str(v);
+    x = x.replace(/`([^`]*)`/g, "$1");
+    x = x.replace(/\s*\((?=[^()]*(?:[\/_]|\.(?:sql|js|mjs|ts|html|json|py)\b|\bturns?\s*#?\d|\bid\b))[^()]*\)/gi, "");
+    x = x.replace(new RegExp("(?:[\\w.-]+\\/)*([A-Za-z0-9_-]+)(?:\\.(?:" + EXT + "))(?:\\/\\.(?:" + EXT + "))*\\b", "g"), function (m, stem) {
+      var w = stem.replace(/^[\d_-]+/, "").replace(/[_-]+/g, " ").trim();
+      return "the " + (w || "new") + " file";
+    });
+    x = x.replace(/\b(the|a|an)\s+the\s+/gi, "$1 ").replace(/\b(the|a|an)\s+the\s+/gi, "$1 ");
+    x = x.replace(/\b(?:node|npm|pnpm|npx|deno|bun)\s+(?:run\s+)?--?test(?:\s+pass(?:es|ed)?)?\b/gi, function (m) { return /pass/i.test(m) ? "tests pass" : "the tests"; });
+    x = x.replace(/\bturns?\s*#?\d+(?:\s*(?:,|and|to|-|–)\s*#?\d+)*/gi, "").replace(/\s--[a-z][\w-]*/g, "");
+    x = x.replace(/\b([a-z]+)_([a-z]+(?:_[a-z]+)*)\b/g, function (m) { return m.replace(/_/g, " "); });
+    x = x.replace(/[;,]?\s*\b(?:see|per|from)\s*(?=[.;,]|$)/gi, "");
+    x = x.replace(/\s{2,}/g, " ").replace(/\s+([,.;:!?])/g, "$1").trim();
+    return x.charAt(0).toUpperCase() + x.slice(1);
+  }
+  function optsOf(u) {
+    return arr(u.options).map(function (o) { return plain(o && typeof o === "object" ? (o.label || o.text || o.title) : o).trim(); }).filter(Boolean);
+  }
+  // Up to 4 commentary bullets; older updates without bullets fall back to what Grok saw and why it matters.
+  function bulletsOf(u) {
+    var b = arr(u.bullets).map(function (x) { return plain(x); }).filter(Boolean).slice(0, 4);
+    if (!b.length) b = [plain(u.observed), plain(u.why_it_matters)].filter(Boolean);
+    return b;
+  }
+  function namesOf(u) { return arr(u.people).map(str).filter(Boolean); }
+  function renderUpdates(ups) {
+    // Remember every id (not just those shown) so an older update sliding back into view never counts as new.
+    ups.forEach(function (u) { sigNext[uidOf(u)] = "1"; });
+    var head = $("headline"), list = $("bullets"), top = $("story-top");
+    var latest = ups[0];
+    clear(list);
+    if (!latest) {
+      setText(head, arr((data || {}).sessions).length ? "Grok is getting up to speed…" : "Waiting for the team to join.");
+      head.className = "headline empty"; head.title = "";
+      list.appendChild(h("li", { class: "none", text: "As teammates check in, Grok writes a running commentary here: where things stand and what to do next." }));
+    } else {
+      var sum = plain(latest.summary) || "Update from Grok";
+      setText(head, sum);
+      head.className = "headline" + (sum.length > 110 ? " long" : "");
+      head.title = sum;
+      bulletsOf(latest).forEach(function (b) { list.appendChild(h("li", { text: b })); });
+      var uid = uidOf(latest);
+      track(uid, "1", top);
+      if (headUid !== null && headUid !== uid) {
+        top.classList.remove("enter"); void top.offsetWidth; top.classList.add("enter");
+        clearTimeout(enterTimer);
+        enterTimer = setTimeout(function () { top.classList.remove("enter"); }, 900);
+      }
+      headUid = uid;
+    }
+
+    var older = $("older"); clear(older);
+    ups.slice(1, 3).forEach(function (u) {
+      older.appendChild(h("li", { title: plain(u.summary) }, [
+        h("span", { class: "when num", text: hm(u.created_at) }),
+        h("span", { class: "ell", text: plain(u.summary) })
+      ]));
+    });
+    var eb = $("earlier-btn");
+    eb.classList.toggle("hidden", ups.length < 2);
+    setText(eb, "Earlier updates (" + (ups.length - 1) + ")");
+    $("older-wrap").classList.toggle("hidden", ups.length < 2);
+
+    var opts = latest ? optsOf(latest).slice(0, 2) : [];
+    var sg = $("suggest"), sl = $("suggest-list"); clear(sl);
+    sg.classList.toggle("hidden", !opts.length);
+    sg.classList.toggle("warm", !!latest && latest.level === "needs_support");
+    opts.forEach(function (o) { sl.appendChild(h("li", { text: o })); });
+
+    if ($("earlier").open) fillEarlier(ups);
+  }
+
+  // ---------- earlier updates dialog ----------
+  function fillEarlier(ups) {
+    var list = $("earlier-list"), y = list.scrollTop; clear(list);
+    var rest = ups.slice(1);
+    if (!rest.length) list.appendChild(h("li", { class: "muted", text: "No earlier updates." }));
+    rest.forEach(function (u) {
+      var names = namesOf(u), bl = bulletsOf(u);
+      list.appendChild(h("li", null, [
+        h("span", { class: "when num", text: hm(u.created_at) + (names.length ? " · " + names.join(", ") : "") }),
+        h("p", { class: "sum", text: plain(u.summary) }),
+        bl.length ? h("ul", null, bl.map(function (b) { return h("li", { text: b }); })) : null
+      ]));
+    });
+    list.scrollTop = y;
+  }
+  function openEarlier() {
+    var dlg = $("earlier");
+    fillEarlier(arr(data && data.updates));
+    if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
+    $("earlier-list").scrollTop = 0;
+    $("earlier-close").focus();
+  }
+  function closeEarlier() { var dlg = $("earlier"); if (dlg.open) { if (dlg.close) dlg.close(); else dlg.removeAttribute("open"); } }
+  $("earlier-btn").addEventListener("click", openEarlier);
+  $("earlier-close").addEventListener("click", closeEarlier);
+  $("earlier").addEventListener("close", function () { if (!$("app").classList.contains("hidden")) $("earlier-btn").focus(); });
+  // A click on the backdrop (outside the dialog box) closes it.
+  $("earlier").addEventListener("click", function (e) {
+    if (e.target !== e.currentTarget) return;
+    var r = e.currentTarget.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeEarlier();
+  });
+
+  // ---------- people ----------
+  var ACTIVE_MS = 10 * 60 * 1000;
+  var openPerson = null;   // name of the expanded row (only one at a time)
+  function renderPeople(d) {
+    var sessions = arr(d.sessions), notes = arr(d.people);
+    var map = Object.create(null), order = [];
+    function get(name) {
+      var k = str(name) || "Unknown";
+      if (!Object.prototype.hasOwnProperty.call(map, k)) { map[k] = { name: k, sessions: [], note: null }; order.push(k); }
+      return map[k];
+    }
+    sessions.forEach(function (s) { get(s.person).sessions.push(s); });
+    notes.forEach(function (n) { get(n.person).note = n; });
+    order.sort(function (a, b) { return a.localeCompare(b, undefined, { sensitivity: "base" }); });
+
+    var box = $("people"); clear(box);
+    if (openPerson !== null && !Object.prototype.hasOwnProperty.call(map, openPerson)) openPerson = null;
+    if (!order.length) {
+      setText($("people-sum"), "");
+      box.appendChild(h("li", { class: "empty", text: "No one here yet. Teammates appear as their agents check in." }));
+      return;
+    }
+    var active = 0;
+    order.forEach(function (k, i) {
+      var row = personRow(map[k], i, d.role === "owner" && !closed);
+      if (row.active) active++;
+      box.appendChild(row.el);
+    });
+    setText($("people-sum"), closed ? "" : active + " active · " + (order.length - active) + " quiet");
+  }
+
+  function personRow(p, idx, isOwner) {
+    var ss = p.sessions.slice().sort(function (a, b) { return (t(b.last_write) || 0) - (t(a.last_write) || 0); });
+    var agents = [];
+    ss.forEach(function (s) { var a = str(s.agent); if (a && agents.indexOf(a) < 0) agents.push(a); });
+    var n = p.note;
+    var noteWork = n ? str(n.current_work != null && n.current_work !== "" ? n.current_work : n.assessment).trim() : "";
+    var lastText = ss.length ? str(ss[0].last_text).trim() : "";
+    var work = plain(noteWork || lastText);
+    var supText = n && n.needs_support ? plain(n.needs_support) : "";
+    var active = !closed && ss.some(function (s) { return age(s.last_write) < ACTIVE_MS; });
+    var lastSeen = ss.length ? ss[0].last_write : null;
+    var open = openPerson === p.name;
+    var detailId = "pd-" + idx;
+    var stateWord = active ? "active" : "quiet";
+
+    var btn = h("button", { class: "prow-btn", type: "button", "aria-expanded": open ? "true" : "false", "aria-controls": open ? detailId : null,
+      onclick: function () {
+        openPerson = open ? null : p.name;
+        render();
+        var again = document.querySelectorAll("#people .prow-btn")[idx];
+        if (again) again.focus();
+      } }, [
+      h("span", { class: "pdot" + (active ? " on" : ""), "aria-hidden": "true" }),
+      h("span", { class: "pmain" }, [
+        h("span", { class: "pline" }, [
+          h("span", { class: "pname", text: p.name }),
+          agents.length ? h("span", { class: "pagents", text: agents.join(", ") }) : null,
+          h("span", { class: "sr", text: " (" + stateWord + ")" })
+        ]),
+        h("span", { class: "pwork", text: work || (ss.length ? "No update yet" : "No sessions yet") })
+      ]),
+      h("span", { class: "chev", "aria-hidden": "true", text: "›" })
+    ]);
+    btn.title = (active ? "Active in the last 10 minutes" : lastSeen ? "Quiet · last seen " + hm(lastSeen) : "Quiet") + (work ? "\n" + work : "");
+
+    var li = h("li", { class: "prow" + (open ? " open" : "") + (active ? "" : " quiet"), "aria-label": p.name }, [btn]);
+    if (open) {
+      var det = h("div", { class: "pdetail", id: detailId, role: "region", "aria-label": "Details for " + p.name });
+      if (work) det.appendChild(h("p", { class: "dwork" }, [work,
+        noteWork && n && n.updated_at ? h("span", { class: "asof num", text: "as of " + hm(n.updated_at) }) : null]));
+      if (n && n.waiting_on) det.appendChild(h("p", null, [h("b", { text: "Waiting on " }), str(n.waiting_on)]));
+      if (supText) det.appendChild(h("p", { class: "ask" }, [h("b", { text: "Could use a hand: " }), supText,
+        isOwner ? h("button", { class: "btn link", type: "button", text: "Clear", title: "Clear this help request", "aria-label": "Clear help request for " + p.name,
+          onclick: function (e) { e.stopPropagation(); dismiss(p.name, e.currentTarget); } }) : null]));
+      det.appendChild(h("p", { class: "muted" }, [active ? "Active now" : "Quiet", lastSeen ? " · last seen " + hm(lastSeen) : ""]));
+      if (ss.length) det.appendChild(h("ul", { class: "dsess" }, ss.map(function (s) {
+        return h("li", null, [
+          h("span", { class: "dmeta num", text: (str(s.agent) || "agent") + " · last seen " + (hm(s.last_write) || "unknown") + (s.turns != null ? " · " + s.turns + (s.turns === 1 ? " update" : " updates") : "") }),
+          h("span", { class: "dtext clamp", title: str(s.last_text), text: str(s.last_text) || "No text yet" })
+        ]);
+      })));
+      li.appendChild(det);
+    }
+
+    // Remembered (no element) so the row glows warm when a help request appears or changes.
+    sigNext["s:" + p.name] = supText;
+    // Signature of what the row shows (not derived states like active/quiet, which change with the clock).
+    track("p:" + p.name, JSON.stringify([agents, str(work), n ? str(n.waiting_on) : "", supText, ss.length,
+      ss.map(function (s) { return [str(s.session_id), str(s.last_text), hm(s.last_write)]; })]), li,
+      { warmIf: function (prev) { return !!supText && prev["s:" + p.name] !== supText; } });
+    return { el: li, active: active };
+  }
+
+  // ---------- plan strip ----------
+  var STEP_KIND = { done: "done", doing: "doing", at_risk: "risk", blocked: "risk", todo: "todo" };
+  var STEP_ICON = { done: "✓", doing: "●", risk: "⚠︎", todo: "○" };
+  function renderPlan(plan) {
+    plan = plan || {};
+    var obj = str(plan.objective).trim(), o = $("objective");
+    setText(o, obj);
+    if (obj) track("obj", obj, o);
+    o.title = [obj, str(plan.note).trim()].filter(Boolean).join("\n\n");
+    var ul = $("steps"); clear(ul);
+    var steps = arr(plan.steps), done = 0;
+    var isOwner = data && data.role === "owner" && !closed;
+    if (!steps.length) ul.appendChild(h("li", { class: "none", text: "No plan yet. The objective and workstreams appear here once they are posted." }));
+    steps.forEach(function (s) {
+      var owned = s.owner_status != null && s.owner_status !== "";
+      var st = owned ? s.owner_status : s.status;
+      var kind = STEP_KIND[st] || "todo";
+      if (kind === "done") done++;
+      var title = str(s.title) || str(s.key);
+      var tip = title + "\n" + (STATUS_LABEL[st] || "Not started") +
+        (owned ? " (set by the owner" + (s.owner_note ? ": " + str(s.owner_note) : "") + ")" : "");
+      var li = h("li", { class: "step " + kind + (owned ? " owned" : "") + (isOwner ? " editable" : ""), title: tip }, [
+        h("span", { class: "ic", "aria-hidden": "true", text: STEP_ICON[kind] }),
+        h("span", { class: "sr", text: (STATUS_LABEL[st] || "Not started") + ": " }),
+        h("span", { class: "lbl", text: title })
+      ]);
+      if (isOwner) {
+        li.tabIndex = 0; li.setAttribute("role", "button");
+        li.setAttribute("aria-label", "Change status for " + title);
+        li.addEventListener("click", function () { openPop(li, s); });
+        li.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPop(li, s); } });
+      }
+      track("st:" + (s.key != null ? str(s.key) : "#" + title), str(s.status) + "|" + str(s.owner_status), li);
+      ul.appendChild(li);
+    });
+    setText($("plan-count"), steps.length ? done + " of " + steps.length + " done" : "");
+  }
+
+  function renderDecisions(ds) {
+    var panel = $("decisions-panel"), ul = $("decisions"); clear(ul);
+    panel.classList.toggle("hidden", !ds.length);
+    ds.slice(0, 2).forEach(function (x) {
+      ul.appendChild(h("li", { title: str(x.text) }, [
+        h("span", { class: "ell" }, [h("b", { text: str(x.person) }), x.person ? ": " : "", str(x.text)]),
+        h("span", { class: "when num", text: hm(x.created_at) })
+      ]));
+    });
+  }
+
+  // ---------- owner actions ----------
+  function toast(msg) {
+    var el = h("div", { class: "toast", role: "status", text: msg });
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 2600);
+  }
+  function pmWrite(override) {
+    return request({ op: "pm", actor: "owner", override: override }).then(function (r) {
+      if (r.ok) { schedule(0); return null; }
+      if (r.auth) return "Your owner key wasn't accepted.";
+      return r.net ? "Couldn't reach the server." : "Save failed (" + str(r.body && r.body.error || r.status) + ").";
+    });
+  }
+  function dismiss(name, btn) {
+    btn.disabled = true; btn.textContent = "Clearing…";
+    pmWrite({ dismiss_person: name }).then(function (err) {
+      if (err) { btn.disabled = false; btn.textContent = "Clear"; toast(err); }
+      else toast("Support note for " + name + " cleared");
+    });
+  }
+  function closePop() { if (popEl) { popEl.remove(); popEl = null; } }
+  function openPop(anchor, step) {
+    closePop();
+    var sel = h("select", { "aria-label": "Status" }, [h("option", { value: "", text: "Grok's status (no override)" })].concat(
+      ["todo", "doing", "done", "at_risk", "blocked"].map(function (k) { return h("option", { value: k, text: STATUS_LABEL[k] }); })));
+    sel.value = step.owner_status || "";
+    var note = h("input", { type: "text", maxlength: "200", placeholder: "Note (optional)", "aria-label": "Owner note" });
+    note.value = str(step.owner_note);
+    var err = h("div", { class: "err hidden", role: "alert" });
+    var save = h("button", { class: "btn primary", type: "submit", text: "Save" });
+    var form = h("form", { class: "pop", role: "dialog", "aria-label": "Override plan step" }, [
+      h("div", { class: "ttl clamp2", text: str(step.title) }),
+      sel, note, err,
+      h("div", { class: "row" }, [h("button", { class: "btn", type: "button", text: "Cancel", onclick: closePop }), save])
+    ]);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      save.disabled = true; save.textContent = "Saving…";
+      pmWrite({ step_key: step.key, status: sel.value || null, note: sel.value ? note.value.trim() : "" }).then(function (m) {
+        if (m) { err.textContent = m; err.classList.remove("hidden"); save.disabled = false; save.textContent = "Save"; }
+        else { closePop(); toast("Plan updated"); }
+      });
+    });
+    form.addEventListener("keydown", function (e) { if (e.key === "Escape") { closePop(); anchor.focus(); } });
+    document.body.appendChild(form);
+    popEl = form;
+    var r = anchor.getBoundingClientRect(), pw = form.offsetWidth, ph = form.offsetHeight;
+    var left = Math.min(Math.max(8, r.left), window.innerWidth - pw - 8);
+    var top = r.bottom + 6 + ph > window.innerHeight - 8 ? Math.max(8, r.top - ph - 6) : r.bottom + 6;
+    form.style.left = left + "px"; form.style.top = top + "px";
+    sel.focus();
+  }
+  document.addEventListener("mousedown", function (e) { if (popEl && !popEl.contains(e.target) && !e.target.closest(".step")) closePop(); });
+
+  // Refresh relative states (working/idle, stale notes) between polls without refetching.
+  setInterval(function () { if (data && !document.hidden && !popEl) render(); }, 30000);
+  // If polls stop succeeding for a while, the LIVE pill must not keep saying Live.
+  setInterval(function () { if (creds && lastOk && Date.now() - lastOk > POLL_MS * 3 && failures === 0) { failures = 1; setLive(); } }, 2000);
+
+  // ---------- demo cue: type "hackathon" with nothing focused ----------
+  // Sends one kickoff entry as Gabriel through log_turn with this page's team password.
+  var cueBuf = "", cueAt = 0;
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (tg && tg.isContentEditable)) return;
+    if (!creds || !creds.pw || closed || $("app").classList.contains("hidden") || $("earlier").open || popEl) return;
+    cueBuf = (cueBuf + e.key.toLowerCase()).slice(-9);
+    if (cueBuf !== "hackathon") return;
+    cueBuf = "";
+    if (Date.now() - cueAt < 30000) { toast("Kickoff already sent"); return; }
+    cueAt = Date.now();
+    var eid = "kickoff-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    fetch(LOG_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      space: creds.space, password: creds.pw, event_id: eid, person: "Gabriel", agent: "claude-code",
+      session_id: "kickoff", turn_id: "t0", kind: "update", body: "Hackathon", client_ts: new Date().toISOString() }) })
+      .then(function (r) {
+        if (r.ok) { toast("Kickoff sent. Here we go!"); fastUntil = Date.now() + 180000; schedule(0); }
+        else { cueAt = 0; toast("Kickoff didn't go through (" + r.status + ")"); }
+      }).catch(function () { cueAt = 0; toast("Couldn't reach the server for kickoff"); });
+  });
+
+  // ---------- boot ----------
+  var frag = takeFragment();
+  if (frag && !frag.partial) { saveCreds(frag); start(frag); }
+  else {
+    var c = loadCreds();
+    if (c) start(c);
+    else showConnect("", frag && frag.partial ? frag.partial.space : "");
+  }
+})();
+</script>
+</body>
+</html>

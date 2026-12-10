@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team poll</title>
+<h1 id="question">Loading…</h1>
+<ul id="options"></ul>
+<script type="module">
+  const poll = await (await fetch('/api/polls/1')).json();
+  document.querySelector('#question').textContent = poll.question;
+  document.querySelector('#options').append(...poll.options.map((o) => Object.assign(document.createElement('li'), { textContent: o.label })));
+</script>
+</html>

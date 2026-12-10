@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team Feed</title>
+<meta name="description" content="Team Feed: each person's AI agent logs the key points of each turn to Supabase. A Grok project manager reads them and keeps one page current for the team.">
+<meta property="og:title" content="Team Feed">
+<meta property="og:description" content="One page that shows what a team of people and their AI agents are doing, kept current by a Grok project manager. Built on Supabase.">
+<meta property="og:image" content="media/poster.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f7f9; --fg: #15171c; --muted: #596170; --line: #d9dee6; --accent: #12805c; --card: #ffffff;
+    --grid: rgba(20, 24, 32, .055); --grid-major: rgba(20, 24, 32, .09);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d0f13; --fg: #e6e8ec; --muted: #9098a6; --line: #252a33; --accent: #3ecf8e; --card: #14171d;
+      --grid: rgba(255, 255, 255, .035); --grid-major: rgba(255, 255, 255, .06); }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; color: var(--fg); background-color: var(--bg);
+    background-image:
+      linear-gradient(var(--grid-major) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+    background-position: -1px -1px;
+    font: 15px/1.75 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-feature-settings: "calt" 0;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+  .wide { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header { padding: 72px 0 40px; }
+  .tag { font-size: 12px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+  .tag b { color: var(--accent); font-weight: 500; }
+  h1 { font-size: 48px; line-height: 1.05; margin: 14px 0 16px; letter-spacing: -0.03em; font-weight: 700; }
+  .lede { font-size: 17px; line-height: 1.6; color: var(--muted); margin: 0; max-width: 34em; }
+  .frame { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #000;
+    box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 20px 60px -30px rgba(0,0,0,.5); }
+  video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .player { position: relative; }
+  .cover { position: absolute; inset: 0; background: #0a0c10; cursor: pointer; overflow: hidden; transition: opacity .7s ease; }
+  .cover-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: transform .7s cubic-bezier(.2,.7,.2,1), filter .7s ease, opacity .7s ease; }
+  .cover::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(70% 70% at 0% 0%, rgba(10,12,16,.92) 0%, rgba(10,12,16,.6) 45%, rgba(10,12,16,0) 75%); }
+  .cover-text, .cover-len, .play { z-index: 1; transition: opacity .35s ease, transform .35s ease; }
+  .cover.leaving { opacity: 0; pointer-events: none; }
+  .cover.leaving .cover-art { transform: scale(1.12); filter: blur(6px); }
+  .cover.leaving .cover-text, .cover.leaving .cover-len, .cover.leaving .play { opacity: 0; transform: translateY(-8px); }
+  .cover-text { position: absolute; left: 5.8%; top: 9%; right: 35%; color: #eef0f3; }
+  .cover-kick { font-size: clamp(9px, 1.25vw, 14px); letter-spacing: .08em; text-transform: uppercase; color: #3ecf8e; font-weight: 500; margin-bottom: .9em; }
+  .cover-kick span { color: rgba(238,240,243,.55); }
+  .cover-title { font-size: clamp(34px, 7.6vw, 84px); line-height: .95; font-weight: 800; letter-spacing: -.045em; margin-bottom: .32em; }
+  .cover-sub { font-size: clamp(10px, 1.6vw, 18px); line-height: 1.5; color: rgba(238,240,243,.8); max-width: 30em; }
+  .cover-len { position: absolute; right: 5.8%; bottom: 8%; font-size: clamp(9px, 1.2vw, 13px); color: rgba(238,240,243,.7); letter-spacing: .06em; background: rgba(10,12,16,.8); padding: .3em .7em; border-radius: 4px; }
+  .play { position: absolute; right: 6.6%; bottom: 17%; width: 104px; height: 104px; border-radius: 50%;
+    border: 0; background: #3ecf8e; box-shadow: 0 10px 30px -8px rgba(0,0,0,.6);
+    cursor: pointer; display: grid; place-items: center; }
+  .play svg { width: 40px; height: 40px; fill: #0d0f13; margin-left: 6px; }
+  .play:hover { transform: scale(1.06); background: #5fe0a4; }
+  .play:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  @media (max-width: 600px) { .cover::after { background: radial-gradient(120% 95% at 0% 0%, rgba(10,12,16,.95) 0%, rgba(10,12,16,.75) 50%, rgba(10,12,16,0) 85%); } .play { width: 56px; height: 56px; bottom: 10%; } .play svg { width: 22px; height: 22px; margin-left: 3px; } .cover-text { right: 22%; } .cover-len { display: none; } }
+  .arch .frame { background: var(--card); }
+  .arch .frame { padding: 16px; }
+  .arch img { display: block; width: 100%; height: auto; }
+  @media (max-width: 600px) { .arch .frame { padding: 6px; } }
+  .arch a { display: block; }
+  .caption { font-size: 12px; color: var(--muted); margin: 10px 2px 0; }
+  section { padding-top: 56px; }
+  .label { font-size: 12px; color: var(--accent); letter-spacing: .04em; margin: 0 0 6px; }
+  h2 { font-size: 22px; line-height: 1.3; margin: 0 0 14px; letter-spacing: -0.02em; font-weight: 700; }
+  p { margin: 0 0 14px; }
+  strong { font-weight: 700; }
+  ol.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  ol.steps li { counter-increment: s; display: grid; grid-template-columns: 3.2em 1fr; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  ol.steps li::before { content: counter(s, decimal-leading-zero); color: var(--accent); }
+  dl { margin: 0; border-top: 1px solid var(--line); }
+  dl div { display: grid; grid-template-columns: 8.5em 1fr; gap: 0 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  dt { font-weight: 700; } dd { margin: 0; }
+  footer { margin-top: 72px; padding: 20px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  .cta { display: inline-block; margin: 6px 0 22px; padding: 14px 26px; border-radius: 8px; background: #f5c518; color: #15171c;
+    font-weight: 700; font-size: 16px; text-decoration: none; letter-spacing: -0.01em; box-shadow: 0 8px 24px -10px rgba(245,197,24,.6); transition: transform .15s ease, background .15s ease; }
+  .cta:hover { background: #ffd43b; transform: translateY(-1px); }
+  .cta:focus-visible { outline: 2px solid #f5c518; outline-offset: 3px; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 16px; }
+  @media (max-width: 600px) {
+    body { font-size: 14px; }
+    header { padding: 44px 0 28px; }
+    h1 { font-size: 36px; }
+    .lede { font-size: 15px; }
+    .wide { padding: 0 12px; }
+    section { padding-top: 44px; }
+    h2 { font-size: 19px; }
+    dl div { grid-template-columns: 1fr; }
+    dt { margin-bottom: 4px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="tag"><b>team-feed</b> / Supabase Builder Day / Singapore / Dec 2026</div>
+    <h1>Team Feed</h1>
+    <p class="lede">One page that shows what a team and their AI agents are doing, kept current by an AI project manager.</p>
+  </header>
+</main>
+
+<div class="wide">
+  <div class="frame player" id="player">
+    <video id="vid" playsinline preload="metadata">
+      <source src="media/team-feed.mp4" type="video/mp4">
+      Your browser cannot play this video. <a href="media/team-feed.mp4">Download it</a>.
+    </video>
+    <div class="cover" id="cover">
+      <img class="cover-art" src="media/cover-ascii.svg" alt="" aria-hidden="true">
+      <div class="cover-text">
+        <div class="cover-kick">// Supabase Builder Day <span>· Singapore</span></div>
+        <div class="cover-title">Team Feed</div>
+        <div class="cover-sub">Every agent logs its key points. Grok keeps one page current for the team.</div>
+      </div>
+      <button class="play" id="play" aria-label="Play the 74-second video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+      <div class="cover-len">74 s · sound on</div>
+    </div>
+  </div>
+  <script>
+  (function(){
+    var v=document.getElementById('vid'), cover=document.getElementById('cover'), done=false,
+        still=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function start(){
+      if(done) return; done=true;
+      v.controls=true; var p=v.play(); if(p&&p.catch) p.catch(function(){});
+      if(still){ cover.remove(); return; }
+      cover.classList.add('leaving'); setTimeout(function(){ cover.remove(); }, 750);
+    }
+    cover.addEventListener('click',start);
+    v.addEventListener('play',function(){ v.controls=true; if(!done) start(); });
+  })();
+  </script>
+</div>
+
+<main>
+  <section>
+    <div class="label">// 01</div>
+    <h2>The problem</h2>
+    <p>More teams now build with AI. Each person works with their own agent, such as Claude Code or Codex. The agents do not talk to each other. People go heads-down, and often find out late that their work has diverged: two people build the same table, or one person waits on something another has already finished.</p>
+  </section>
+
+  <section>
+    <div class="label">// 02</div>
+    <h2>What we built</h2>
+    <p>We built Team Feed to address this. Each person's agent logs the key points of its work to a shared record. An always-on Grok bot acts as project manager. It reads every update and keeps one page current for the whole team.</p>
+  </section>
+
+  <section>
+    <div class="label">// 03</div>
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><span>Each person adds one short prompt to their agent, once, and grants a few permissions.</span></li>
+      <li><span>They then work as they normally would. Nobody writes a status update.</span></li>
+      <li><span>On each turn, the agent logs the key points: the prompt, the plan, updates with the reason, and decisions. It does not log the full output.</span></li>
+      <li><span>Grok reads each update as it arrives. It writes a plain-English headline, a few bullets and suggestions on the page.</span></li>
+      <li><span>It flags clashes early, without being asked, for example two people building the same table. When someone is blocked and someone else is free, it suggests a handoff.</span></li>
+      <li><span>Anyone can look at the page when they want. If plans change, the team regroups and tells Grok to adjust.</span></li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="label">// 04</div>
+    <h2>Architecture</h2>
+  </section>
+</main>
+
+<div class="wide arch">
+  <div class="frame">
+    <a href="media/architecture-light.png" target="_blank" rel="noopener">
+      <picture>
+        <source srcset="media/architecture-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="media/architecture-light.png" alt="Diagram: each teammate's agent (Claude Code, Codex) sends key points turn by turn to Supabase. Grok reads them and writes a summary back. Supabase pushes the live page to everyone. People tell Grok when the plan changes." loading="lazy" width="2004" height="1492">
+      </picture>
+    </a>
+  </div>
+  <p class="caption">Agents send key points to Supabase. Grok reads them and writes the summary back. The page updates live. Tap to open full size.</p>
+</div>
+
+<main>
+  <section>
+    <div class="label">// 05</div>
+    <h2>Why Supabase and Grok</h2>
+    <dl>
+      <div><dt>Supabase</dt><dd>Keeps every team member's key points in one place. It checks each write against the team's space and password, pushes changes quickly to the live page, and gives Grok the records it needs. Edge Functions, Postgres, scheduled jobs and outbound webhooks all run in one project.</dd></div>
+      <div><dt>Grok</dt><dd>Runs as the project manager. It is triggered by new updates, compares progress with the team's plan, and writes its judgments back to Supabase with links to the updates they are based on.</dd></div>
+    </dl>
+  </section>
+
+  <section>
+    <div class="label">// 06</div>
+    <h2>What is logged</h2>
+    <p>Only short summaries of each turn: what was asked, the plan, progress with the reason, and decisions. Full agent output, code and files are not sent. Everything logged is visible to the team. A space has a password and an end date, and the owner can close it at any time.</p>
+  </section>
+
+  <section id="try">
+    <div class="label">// 07</div>
+    <h2>Try it now</h2>
+    <p>Team Feed runs live on Supabase. A team owner opens a space with a password and an end time. Teammates add the kickoff prompt to their agent and open the team page.</p>
+    <p><a class="cta" href="app/">Get started</a></p>
+    <ol class="steps">
+      <li><span>Get the space id, team password and close time from your team owner, in a direct message.</span></li>
+      <li><span>Download the kickoff prompt for your agent, fill in the four placeholders and paste it in at the start of your session: <a href="kickoff/team-feed-kickoff-claude-code.md" download>Claude Code</a> · <a href="kickoff/team-feed-kickoff-codex.md" download>Codex</a>.</span></li>
+      <li><span>Click Get started, enter the space id and password, and keep the page open. Grok's summary appears as the team's agents log their turns.</span></li>
+    </ol>
+    <p class="note">Spaces are opened by the Team Feed owner for now. Ask at the demo table to join tonight's space.</p>
+  </section>
+
+  <footer>Built in one day with Claude Code, Codex, Supabase and Grok. Source: <a href="https://github.com/mentatdgt/team-feed-builder-day">github.com/mentatdgt/team-feed-builder-day</a></footer>
+</main>
+</body>
+</html>

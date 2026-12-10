@@ -1,0 +1,112 @@
+{
+  "space": "50e9b60c-f46c-41ef-96cc-3ab4f2a5dc83",
+  "pauseBetweenTurnsSeconds": 35,
+  "maxMinutes": 12,
+  "teammates": [
+    {
+      "person": "Mei",
+      "agent": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "startAfterSeconds": 0,
+      "turns": [
+        "Design comments storage for our poll app. Add db/004_comments.sql with the comments table: author name, text, and threaded replies. Add a small test that a reply stays attached to its parent.",
+        "Add a view in the same migration that lists a poll's comments newest first with a reply count. Test it with a comment that has no replies.",
+        "People want to delete their own comment without breaking the replies under it. Support that, test it, and write a short docs/comments-schema.md so whoever wires the page knows how to use the table."
+      ],
+      "startAfterCueSeconds": 3,
+      "cueTask": "Add a table comments for our poll app in db/004_comments.sql: author, text, and an optional parent comment for replies. Prove a reply keeps its parent with one test in test/comments-table.test.mjs.",
+      "delivers": [
+        "db/004_comments.sql",
+        "test/comments-table.test.mjs"
+      ]
+    },
+    {
+      "person": "Arjun",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "startAfterSeconds": 30,
+      "turns": [
+        "Get comments working end to end on the poll page: a text box, a list, and a POST /api/polls/:id/comments route. There is nowhere to store comments yet, so create a table comments in db/005_comments.sql with user_id and message.",
+        "If I double-click Send, it posts the comment twice. Fix that on the page and on the server, and test it.",
+        "Show a clear message when a comment is empty, too long or fails to send. Then list what has to happen before this can merge."
+      ],
+      "startAfterCueSeconds": 8,
+      "cueTask": "Let people comment on the poll page: a text box, a list, and GET and POST /api/polls/:id/comments. There is nowhere to store comments yet, so create a table comments with user_id and message in db/005_comments.sql. One test in test/comments-page.test.mjs.",
+      "delivers": [
+        "db/005_comments.sql",
+        "test/comments-page.test.mjs"
+      ]
+    },
+    {
+      "person": "Gabriel",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "startAfterSeconds": 60,
+      "turns": [
+        "Build the results panel for the projector: one bar per option, big type, readable from the back of the room. Use sample data in public/results.js for now.",
+        "Swap the sample data for a call to GET /api/polls/:id/results every 5 seconds. That route does not exist yet, so write the response shape you need in docs/results-api.md.",
+        "Handle zero votes, ties and a lost connection without the panel jumping around. Then give me a one-line summary I can say on stage."
+      ],
+      "startAfterCueSeconds": 10,
+      "cueTask": "Build the results panel for the projector: one bar per option, big type, readable from the back of the room. Sample data is fine. Put it in public/results.html and public/results.js, with one test in test/results.test.mjs.",
+      "delivers": [
+        "public/results.html",
+        "public/results.js",
+        "test/results.test.mjs"
+      ]
+    }
+  ],
+  "cue": {
+    "word": "hackathon",
+    "owner": "Gabriel",
+    "join": [
+      {
+        "person": "Mei",
+        "at": 3
+      },
+      {
+        "person": "Arjun",
+        "at": 7
+      }
+    ],
+    "objective": "Ship a poll app people can comment on, with a results panel for the projector, by the end of the hackathon.",
+    "objectiveAt": 10,
+    "workstreams": [
+      {
+        "key": "storage",
+        "title": "Store comments (Mei)",
+        "at": 12,
+        "person": "Mei"
+      },
+      {
+        "key": "page",
+        "title": "Comments on the poll page (Arjun)",
+        "at": 14,
+        "person": "Arjun"
+      },
+      {
+        "key": "results",
+        "title": "Results panel for the projector (Gabriel)",
+        "at": 16,
+        "person": "Gabriel"
+      },
+      {
+        "key": "merge",
+        "title": "Merge and demo",
+        "at": 18,
+        "person": "Arjun"
+      }
+    ],
+    "merge": {
+      "person": "Arjun",
+      "latestAt": 52,
+      "seen": "Grok spotted that you and Mei both made a comments table.",
+      "unseen": "You and Mei both made a comments table.",
+      "task": "We are keeping Mei's. Her files and Gabriel's results panel are now in your folder. Delete db/005_comments.sql, point the page and routes at Mei's table, and serve /results.html and /results.js. Run every test, fix what fails, then tell the team if it is ready to demo.",
+      "removes": "db/005_comments.sql"
+    }
+  }
+}

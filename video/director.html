@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Team Feed explainer</title>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #050506; }
+  body { font-family: -apple-system, "Inter", "Segoe UI", system-ui, sans-serif; }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  #cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  #cam iframe { width: 1280px; height: 720px; transform: scale(1.5); transform-origin: 0 0; border: 0; display: block; background: #0b0b0c; }
+  /* soft vignette while zoomed */
+  #vig { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%); }
+  /* spotlight ring around the focus target */
+  #ring { position: absolute; border: 4px solid #3ecf8e; border-radius: 18px; opacity: 0; pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.28), 0 0 40px rgba(62,207,142,.55); transition: opacity .35s ease; }
+  #ring.warm { border-color: #ff8a3d; box-shadow: 0 0 0 9999px rgba(0,0,0,.32), 0 0 48px rgba(255,138,61,.7); }
+  /* caption lower third */
+  #cap { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%) translateY(24px);
+    opacity: 0; transition: opacity .35s ease, transform .45s cubic-bezier(.2,.8,.2,1);
+    background: rgba(10,10,12,.92); color: #fff; border-radius: 22px; padding: 26px 48px 28px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.08);
+    text-align: center; max-width: 1500px; white-space: nowrap; }
+  #cap.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #cap.top { bottom: auto; top: 64px; }
+  #cap .k { display: block; font-size: 24px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #3ecf8e; margin-bottom: 8px; }
+  #cap.warm .k { color: #ff8a3d; }
+  #cap .t { font-size: 54px; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
+  #cap code { font-family: ui-monospace, "SF Mono", Menlo, monospace; background: rgba(255,138,61,.18); color: #ffb27a; padding: 0 12px; border-radius: 10px; }
+  /* full-screen cards */
+  .card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 40%, #12261d 0%, #070708 70%); color: #fff; opacity: 0; transition: opacity .5s ease; text-align: center; }
+  .card.on { opacity: 1; }
+  .card h1 { font-size: 150px; margin: 0; font-weight: 900; letter-spacing: -.035em; }
+  .card h1 span { color: #3ecf8e; }
+  .card p { font-size: 50px; margin: 22px 0 0; font-weight: 600; color: #d8d8dc; max-width: 1500px; line-height: 1.25; }
+  .card .small { font-size: 26px; color: #8b8b93; font-weight: 500; margin-top: 46px; letter-spacing: .02em; }
+  .card .pills { display: flex; gap: 22px; margin-top: 54px; }
+  .card .pills b { font-size: 30px; font-weight: 700; padding: 14px 30px; border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); color: #e8e8ea; }
+  .card .pills b.g { color: #3ecf8e; border-color: rgba(62,207,142,.5); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="cam"><iframe id="dash" src="dash.html#space=demo-replay&pw=replay"></iframe></div>
+  <div id="vig"></div>
+  <div id="ring"></div>
+  <div id="cap"><span class="k" id="cap-k"></span><span class="t" id="cap-t"></span></div>
+  <div class="card" id="title">
+    <h1>Team <span>Feed</span></h1>
+    <p>Everyone on the team codes with their own AI agent.<br>Grok keeps the whole team on one screen.</p>
+  </div>
+  <div class="card" id="end">
+    <h1>Team <span>Feed</span></h1>
+    <p>Every agent logs. Grok keeps the team in sync.</p>
+    <div class="pills"><b>Claude Code</b><b>Codex</b><b class="g">Supabase</b><b>Grok PM</b></div>
+    <div class="small">Dashboard shown with a scripted replay of a team build</div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var T0 = null;               // performance.now() at start
+  var T = 0;                   // seconds since start
+  var BASE = Date.now();       // wall clock anchor for feed timestamps
+  function iso(sec) { return new Date(BASE + sec * 1000).toISOString(); }
+  function ease(x) { return x < 0 ? 0 : x > 1 ? 1 : x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+
+  // ---------------- scripted feed ----------------
+  // Times are seconds on the video timeline.
+  var J = { g: 3.2, m: 3.9, a: 4.6 };           // joins
+  var PLAN = 6.0, WORK = 8.6, U1 = 9.8, CLASH = 13.2, U2 = 15.6, FIX = 21.0, DONE = 23.0, U3 = 23.6;
+  var STEPS = [["storage", "Storage: comments table"], ["page", "Feedback page"], ["results", "Results view"], ["merge", "Merge + ship"]];
+
+  window.__feed = function () {
+    var t = T, sessions = [], notes = [], ups = [], steps = [];
+    function sess(person, agent, at, text, turns) { sessions.push({ person: person, agent: agent, session_id: person.toLowerCase() + "-1", last_write: iso(at), last_text: text, turns: turns }); }
+    function note(person, at, work, sup) { notes.push({ person: person, current_work: work, needs_support: sup || null, updated_at: iso(at) }); }
+
+    // Gabriel (Claude Code)
+    if (t >= J.g) {
+      if (t < WORK) sess("Gabriel", "claude-code", J.g, "Joined. Kickoff: build a feedback board for the buildathon.", 1);
+      else if (t < DONE) sess("Gabriel", "claude-code", WORK + .3, "Building the feedback page: form + list, wired to Supabase.", 4);
+      else sess("Gabriel", "claude-code", DONE, "Feedback page done. Tests pass.", 7);
+    }
+    // Mei (Codex)
+    if (t >= J.m) {
+      if (t < WORK) sess("Mei", "codex", J.m, "Joined. Taking storage.", 1);
+      else if (t < CLASH) sess("Mei", "codex", WORK + .5, "Writing migration 002: create table comments.", 3);
+      else if (t < FIX) sess("Mei", "codex", CLASH - .6, "Migration 002 applied: comments table is live.", 4);
+      else sess("Mei", "codex", FIX + .4, "Shared comments table is the one source. Storage done.", 6);
+    }
+    // Arjun (Claude Code)
+    if (t >= J.a) {
+      if (t < WORK) sess("Arjun", "claude-code", J.a, "Joined. Taking results.", 1);
+      else if (t < CLASH) sess("Arjun", "claude-code", WORK + .7, "Building the results view.", 2);
+      else if (t < FIX) sess("Arjun", "claude-code", CLASH, "Adding my own comments table for results. Creating migration 003…", 3);
+      else if (t < DONE) sess("Arjun", "claude-code", FIX, "Dropped migration 003. Results now read Mei's comments table.", 5);
+      else sess("Arjun", "claude-code", DONE + .2, "Results view done.", 6);
+    }
+    if (t >= U2 && t < FIX) {
+      note("Arjun", U2, "Creating a second comments table (migration 003)", "Clashes with Mei's comments table. Reuse hers before merge.");
+      note("Mei", U2, "Owns the comments table (migration 002)");
+    }
+
+    if (t >= PLAN) {
+      var st = { storage: "todo", page: "todo", results: "todo", merge: "todo" };
+      if (t >= WORK) { st.storage = "doing"; st.page = "doing"; st.results = "doing"; }
+      if (t >= CLASH + .3) { st.storage = "done"; }
+      if (t >= U2) { st.merge = "at_risk"; }
+      if (t >= FIX) { st.merge = "doing"; }
+      if (t >= DONE) { st.page = "done"; st.results = "done"; }
+      if (t >= DONE + .6) { st.merge = "done"; }
+      STEPS.forEach(function (s, i) { if (t >= PLAN + .25 * i) steps.push({ key: s[0], title: s[1], status: st[s[0]] }); });
+    }
+
+    if (t >= U1) ups.unshift({ id: 1, created_at: iso(U1), level: "on_track", people: ["Gabriel", "Mei", "Arjun"],
+      summary: "Good start: three agents, three workstreams moving at once.",
+      bullets: ["Mei (Codex) has storage: the comments table.", "Gabriel is on the feedback page; Arjun has results.", "Merge is last, once all three land."],
+      options: [] });
+    if (t >= U2) ups.unshift({ id: 2, created_at: iso(U2), level: "needs_support", people: ["Mei", "Arjun"],
+      summary: "Clash: Mei and Arjun are both creating a comments table.",
+      bullets: ["Mei's migration 002 already created comments.", "Arjun is about to add a second one in migration 003.", "Two tables would split the data and break the merge."],
+      options: ["Arjun: drop migration 003 and read Mei's comments table.", "Mei: share the table shape with Arjun now."] });
+    if (t >= U3) ups.unshift({ id: 3, created_at: iso(U3), level: "on_track", people: ["Gabriel", "Mei", "Arjun"],
+      summary: "All four workstreams done. One comments table, clean merge.",
+      bullets: ["Arjun switched results to Mei's table: clash resolved.", "Feedback page and results view both pass tests.", "Ready to demo."],
+      options: [] });
+
+    var people = {}; sessions.forEach(function (s) { people[s.person] = 1; });
+    var last = sessions.reduce(function (m, s) { return s.last_write > m ? s.last_write : m; }, "");
+    var exp = new Date(BASE); exp.setUTCHours(15, 0, 0, 0); if (exp.getTime() < BASE) exp = new Date(exp.getTime() + 86400000);
+    var working = (t >= U1 - 1.4 && t < U1) || (t >= CLASH + .4 && t < U2) || (t >= U3 - 1.2 && t < U3);
+    return {
+      ok: true, role: "member", now: new Date().toISOString(),
+      space: { name: "Buildathon team", owner: "Gabriel", status: "open", expires_at: exp.toISOString(), timezone: "Asia/Singapore" },
+      telemetry: { people: Object.keys(people).length, sessions: sessions.length, last_write: last || null },
+      sessions: sessions, people: notes,
+      plan: t >= PLAN ? { objective: "Ship a live feedback board for the buildathon by 8 PM", steps: steps } : { steps: [] },
+      updates: ups, decisions: [],
+      pm: { connected: true, working: working, working_since: working ? iso(t - .5) : null, last_write: ups[0] ? ups[0].created_at : null }
+    };
+  };
+
+  // ---------------- camera + captions ----------------
+  // shots: [start, focus selector (null = full frame), zoom, warm]
+  var SHOTS = [
+    [0,    null, 1],
+    [3.0,  "#people", 1.75],
+    [5.9,  "#plan-panel", 1.6, false, true],
+    [9.4,  "#story-top", 1.6],
+    [12.6, "#people", 1.75, true],
+    [15.3, "#story-top", 1.6, true],
+    [17.9, "#suggest", 1.85, true],
+    [20.6, null, 1],
+    [22.8, "#story-top", 1.45],
+    [25.0, null, 1]
+  ];
+  var CAPS = [
+    [2.9, 5.8, "1 · Join", "Each teammate brings their own AI agent"],
+    [5.8, 9.3, "2 · Log", "Every agent logs its work to Supabase", true],
+    [9.3, 12.5, "3 · Watch", "Grok reads it all and narrates, like a PM"],
+    [12.5, 15.2, "Uh oh", "Two agents both create a <code>comments</code> table"],
+    [15.2, 20.5, "4 · Catch", "Grok flags the clash before merge, with a fix"],
+    [20.5, 25.0, "5 · Ship", "The team fixes it fast and ships together"]
+  ];
+  var TITLE = [0, 2.7], END = [25.6, 31];
+
+  var frame = document.getElementById("dash"), cam = document.getElementById("cam"),
+      ring = document.getElementById("ring"), cap = document.getElementById("cap"), vig = document.getElementById("vig");
+  function rectOf(sel) {
+    try { var el = frame.contentDocument.querySelector(sel); if (!el) return null; var b = el.getBoundingClientRect(); if (!b.width) return null; var k = 1.5; return { left: b.left * k, top: b.top * k, width: b.width * k, height: b.height * k }; } catch (e) { return null; }
+  }
+  function camFor(shot) {
+    if (!shot[1]) return { cx: 960, cy: 540, s: 1, r: null };
+    var r = rectOf(shot[1]); if (!r) return { cx: 960, cy: 540, s: 1, r: null };
+    // fit the target, capped by the requested zoom, leaving room for the caption
+    var s = Math.min(shot[2], 1700 / r.width, 820 / r.height); s = Math.max(1, s);
+    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 + (shot[4] ? -60 : 60) / s, s: s, r: r };
+  }
+  var cur = { cx: 960, cy: 540, s: 1 }, from = cur, shotIdx = -1, shotAt = 0, DUR = 1.1;
+  function clampCam(c) {
+    var w = 1920 / c.s, h = 1080 / c.s;
+    return { cx: Math.min(Math.max(c.cx, w / 2), 1920 - w / 2), cy: Math.min(Math.max(c.cy, h / 2), 1080 - h / 2), s: c.s };
+  }
+  var capIdx = -1;
+  function tick() {
+    T = (performance.now() - T0) / 1000;
+    // shot
+    var i = -1; for (var k = 0; k < SHOTS.length; k++) if (T >= SHOTS[k][0]) i = k;
+    if (i !== shotIdx) { from = cur; shotIdx = i; shotAt = SHOTS[i][0]; }
+    var shot = SHOTS[i], tgt = clampCam(camFor(shot));
+    var p = ease((T - shotAt) / DUR);
+    cur = { cx: from.cx + (tgt.cx - from.cx) * p, cy: from.cy + (tgt.cy - from.cy) * p, s: from.s + (tgt.s - from.s) * p };
+    var c = clampCam(cur);
+    cam.style.transform = "translate(" + (960 - c.cx * c.s) + "px," + (540 - c.cy * c.s) + "px) scale(" + c.s + ")";
+    vig.style.opacity = String(Math.min(1, (c.s - 1) / .4) * .9);
+    // ring around the target once the camera has settled
+    var tr = shot[1] ? rectOf(shot[1]) : null;
+    if (tr && p > .85) {
+      var pad = 14;
+      ring.style.left = (960 + (tr.left - pad - c.cx) * c.s) + "px";
+      ring.style.top = (540 + (tr.top - pad - c.cy) * c.s) + "px";
+      ring.style.width = ((tr.width + pad * 2) * c.s) + "px";
+      ring.style.height = ((tr.height + pad * 2) * c.s) + "px";
+      ring.style.opacity = "1";
+      ring.classList.toggle("warm", !!shot[3]);
+    } else ring.style.opacity = "0";
+    // caption
+    var ci = -1; for (var q = 0; q < CAPS.length; q++) if (T >= CAPS[q][0] && T < CAPS[q][1]) ci = q;
+    if (ci !== capIdx) {
+      capIdx = ci;
+      if (ci < 0) cap.classList.remove("on");
+      else {
+        cap.classList.remove("on"); void cap.offsetWidth;
+        document.getElementById("cap-k").textContent = CAPS[ci][2];
+        document.getElementById("cap-t").innerHTML = CAPS[ci][3];
+        cap.classList.toggle("warm", /Uh oh|Catch/.test(CAPS[ci][2])); cap.classList.toggle("top", !!CAPS[ci][4]);
+        requestAnimationFrame(function () { cap.classList.add("on"); });
+      }
+    }
+    document.getElementById("title").classList.toggle("on", T >= TITLE[0] && T < TITLE[1]);
+    document.getElementById("end").classList.toggle("on", T >= END[0]);
+    requestAnimationFrame(tick);
+  }
+  window.__start = function () { T0 = performance.now(); BASE = Date.now(); document.getElementById("title").classList.add("on"); requestAnimationFrame(tick); };
+  window.__time = function () { return T; };
+  // before start: show the title card
+  document.getElementById("title").classList.add("on");
+})();
+</script>
+</body>
+</html>
