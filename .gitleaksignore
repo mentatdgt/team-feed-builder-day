@@ -1,0 +1,2 @@
+# Reviewed 13 Dec 2026: not secrets (test fixtures, checksums, or a public-by-design key).
+29f17ded9c824dbfb6118f6bbaa621d876bfd5c4:scripts/plumb.py:generic-api-key:17
